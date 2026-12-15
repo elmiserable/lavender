@@ -1,0 +1,67 @@
+# Runs on every push: tests the game, builds Windows + web versions,
+# and puts the web version online with GitHub Pages.
+name: Test and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSL -o tpl.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $dest
+          unzip -q -j tpl.tpz 'templates/web_nothreads_*' 'templates/windows_*x86_64*' 'templates/version.txt' -d $dest
+          rm godot.zip tpl.tpz
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Run tests
+        run: |
+          godot --headless --path . -s addons/gut/gut_cmdln.gd -gjunit_xml_file=test-results.xml | tee test.log
+          grep -q "All tests passed" test.log
+
+      - name: Export Windows and web builds
+        run: |
+          mkdir -p build/windows build/web
+          godot --headless --path . --export-release "Windows" build/windows/FarmRoguelite.exe
+          godot --headless --path . --export-release "Web" build/web/index.html
+          test -f build/windows/FarmRoguelite.exe && test -f build/web/index.wasm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: build/windows
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy-web:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
