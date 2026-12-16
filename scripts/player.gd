@@ -1,20 +1,33 @@
 extends CharacterBody2D
 ## The player: walks in 8 directions and can do a quick dash
-## (the roguelite "blink" move).
+## (the roguelite "blink" move). Picks the right facing (down/up/side)
+## from the sprite sheet, kicks up dust and leaves afterimages when dashing.
 
 signal dashed
 
-@export var walk_speed := 90.0
-@export var dash_speed := 320.0
+@export var walk_speed := 80.0
+@export var dash_speed := 300.0
 @export var dash_time := 0.15
 @export var dash_cooldown := 0.5
+
+## Sprite sheet rows.
+enum Facing { DOWN, UP, SIDE }
 
 var facing := Vector2.DOWN
 var _dash_left := 0.0
 var _cooldown_left := 0.0
 var _anim_time := 0.0
+var _ghost_timer := 0.0
+var _step_index := -1
 
 @onready var sprite: Sprite2D = $Sprite2D
+@onready var dust: CPUParticles2D = $Dust
+@onready var light: PointLight2D = $Light
+
+
+func _ready() -> void:
+	add_to_group("player")
+	add_to_group("night_lights")
 
 
 func _physics_process(delta: float) -> void:
@@ -35,6 +48,10 @@ func try_dash(input: Vector2) -> bool:
 		facing = input.normalized()
 	_dash_left = dash_time
 	_cooldown_left = dash_cooldown
+	_ghost_timer = 0.0
+	if is_inside_tree() and dust:
+		dust.restart()
+		dust.emitting = true
 	dashed.emit()
 	return true
 
@@ -61,13 +78,66 @@ func compute_velocity(input: Vector2) -> Vector2:
 	return input * walk_speed
 
 
+## Which sheet row to use for a direction. Sideways wins only when the
+## direction is clearly more sideways than up/down.
+static func facing_row(dir: Vector2) -> int:
+	if absf(dir.x) > absf(dir.y) * 1.1:
+		return Facing.SIDE
+	return Facing.UP if dir.y < 0.0 else Facing.DOWN
+
+
 func _animate(delta: float, input: Vector2) -> void:
-	if input == Vector2.ZERO and not is_dashing():
-		sprite.frame = 0
+	var row := facing_row(facing)
+	sprite.flip_h = row == Facing.SIDE and facing.x < 0.0
+	var col := 0
+	if input != Vector2.ZERO or is_dashing():
+		_anim_time += delta * (14.0 if is_dashing() else 9.0)
+		col = 1 + int(_anim_time) % 4
+		# A puff of dust on each footfall.
+		if col != _step_index and (col == 1 or col == 3) and not is_dashing():
+			_puff()
+		_step_index = col
+	else:
 		_anim_time = 0.0
+		_step_index = -1
+	sprite.frame = row * 5 + col
+	sprite.modulate = Color(1.25, 1.15, 1.5) if is_dashing() else Color.WHITE
+	if is_dashing():
+		_ghost_timer -= delta
+		if _ghost_timer <= 0.0:
+			_ghost_timer = 0.03
+			_spawn_ghost()
+
+
+func _puff() -> void:
+	if dust and not dust.emitting:
+		dust.amount = 3
+		dust.restart()
+
+
+## Leaves a fading lavender copy of the sprite behind (dash afterimage).
+func _spawn_ghost() -> void:
+	var parent := get_parent()
+	if parent == null:
 		return
-	_anim_time += delta * (16.0 if is_dashing() else 8.0)
-	sprite.frame = int(_anim_time) % 4
-	if facing.x != 0.0:
-		sprite.flip_h = facing.x < 0.0
-	sprite.modulate = Color(1.3, 1.3, 1.6) if is_dashing() else Color.WHITE
+	var g := Sprite2D.new()
+	g.texture = sprite.texture
+	g.hframes = sprite.hframes
+	g.vframes = sprite.vframes
+	g.frame = sprite.frame
+	g.flip_h = sprite.flip_h
+	g.offset = sprite.offset
+	g.global_position = global_position
+	g.modulate = Color(0.75, 0.6, 1.0, 0.6)
+	g.z_index = -1
+	parent.add_child(g)
+	var tw := g.create_tween()
+	tw.tween_property(g, "modulate:a", 0.0, 0.22)
+	tw.tween_callback(g.queue_free)
+
+
+## Called by the day/night system: a small warm glow around the player at night.
+func set_darkness(d: float) -> void:
+	if light:
+		light.enabled = d > 0.05
+		light.energy = d * 0.55

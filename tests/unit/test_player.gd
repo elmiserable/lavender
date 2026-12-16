@@ -42,3 +42,10 @@ func test_cannot_dash_again_during_cooldown():
 	assert_false(player.try_dash(Vector2.UP), "still cooling down")
 	player.tick(player.dash_cooldown)
 	assert_true(player.try_dash(Vector2.UP), "cooldown over")
+
+
+func test_facing_rows():
+	assert_eq(player.facing_row(Vector2.DOWN), player.Facing.DOWN)
+	assert_eq(player.facing_row(Vector2.UP), player.Facing.UP)
+	assert_eq(player.facing_row(Vector2.LEFT), player.Facing.SIDE)
+	assert_eq(player.facing_row(Vector2(0.5, 0.6)), player.Facing.DOWN, "mostly down")

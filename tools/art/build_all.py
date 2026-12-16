@@ -1,0 +1,23 @@
+"""Regenerates every PNG in art/ from code.
+
+    python3 tools/art/build_all.py            (run from the project folder)
+
+All art in the game is original and made by these scripts, so changing a
+colour in pixel.py's PAL and re-running restyles the whole game."""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import character  # noqa: E402
+import props  # noqa: E402
+import tiles  # noqa: E402
+
+out = os.path.join(HERE, "..", "..", "art")
+os.makedirs(out, exist_ok=True)
+tiles.build(out)
+props.build(out)
+character.build(out)
+print("art written to", os.path.normpath(out))

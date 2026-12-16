@@ -1,5 +1,5 @@
 extends GutTest
-## Checks the map layout.
+## Checks the map layout and the things placed on it.
 
 const World = preload("res://scripts/world.gd")
 
@@ -29,9 +29,40 @@ func test_same_seed_gives_same_map():
 	assert_eq(World.generate_map(30, 20, 7), World.generate_map(30, 20, 7))
 
 
+func test_props_are_placed_and_repeatable():
+	var grid = World.generate_map(48, 32, 1)
+	var a = World.plan_props(grid, 1)
+	var b = World.plan_props(grid, 1)
+	assert_gt(a.size(), 50, "the farm is dressed with objects")
+	assert_eq(a, b, "same seed, same layout")
+	var kinds := {}
+	for p in a:
+		assert_true(PropLibrary.has(p["kind"]), "%s is a known object" % p["kind"])
+		kinds[p["kind"]] = true
+	for k in ["house", "lamp", "fence_h", "lavender"]:
+		assert_true(kinds.has(k), "has a %s" % k)
+
+
+func test_no_solid_object_stands_in_water():
+	var grid = World.generate_map(48, 32, 1)
+	for p in World.plan_props(grid, 1):
+		var cell := Vector2i(p["pos"] / World.TILE_SIZE)
+		assert_ne(grid[cell.y][cell.x], World.Tile.WATER, "%s at %s" % [p["kind"], cell])
+
+
+func test_spawn_area_is_clear():
+	var grid = World.generate_map(48, 32, 1)
+	var spawn := World.spawn_cell(48, 32)
+	for p in World.plan_props(grid, 1):
+		var def: Dictionary = PropLibrary.get_def(p["kind"])
+		if def.has("solid") or def.has("solid_rect"):
+			var cell := Vector2i(p["pos"] / World.TILE_SIZE)
+			assert_gt((cell - spawn).length(), 1.5, "%s too close to the start" % p["kind"])
+
+
 func test_main_scene_loads_and_player_starts_on_land():
 	var main = autofree(load("res://scenes/main.tscn").instantiate())
 	add_child(main)
-	var ground: TileMapLayer = main.get_node("Ground")
-	var cell = ground.local_to_map(main.get_node("Player").position)
-	assert_ne(ground.get_cell_atlas_coords(cell).x, World.Tile.WATER)
+	var cell = main.ground.local_to_map(main.get_node("Entities/Player").position)
+	assert_ne(main.tile_at(cell), World.Tile.WATER)
+	assert_gt(main.get_node("Entities").get_child_count(), 50)

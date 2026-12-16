@@ -1,6 +1,13 @@
 extends Node2D
-## Builds the farm map: grass, a tilled field, a stone path, and water
-## that the player can't walk through.
+## Builds the farm: lays out the map (grass, pond, field, path), paints the
+## tile layers, then places trees, the house, fences, crops and so on.
+##
+## Layer order, back to front:
+##   Ground  - grass, plus invisible walls on water cells
+##   Water / Soil / Path - auto-tiled overlays with rounded edges (DualGrid)
+##   Entities - everything that stands up (player, trees, house), sorted by
+##              y so lower things draw in front
+##   Clouds  - drifting cloud shadows over everything
 
 enum Tile { GRASS, DIRT, WATER, STONE }
 
@@ -10,39 +17,68 @@ const TILE_SIZE := 16
 @export var map_seed := 1
 
 @onready var ground: TileMapLayer = $Ground
-@onready var player: Node2D = $Player
+@onready var water_layer: TileMapLayer = $Water
+@onready var soil_layer: TileMapLayer = $Soil
+@onready var path_layer: TileMapLayer = $Path
+@onready var entities: Node2D = $Entities
+@onready var player: Node2D = $Entities/Player
+@onready var camera: CameraRig = $Camera
+@onready var clouds: ColorRect = $Clouds
+
+var grid: Array = []
 
 
 func _ready() -> void:
-	ground.tile_set = build_tile_set()
-	var grid := generate_map(map_width, map_height, map_seed)
+	grid = generate_map(map_width, map_height, map_seed)
+	ground.tile_set = build_ground_tile_set()
+	water_layer.tile_set = DualGrid.make_tile_set(load("res://art/water.png"))
+	soil_layer.tile_set = DualGrid.make_tile_set(load("res://art/soil.png"))
+	path_layer.tile_set = DualGrid.make_tile_set(load("res://art/path.png"))
 	paint(grid)
-	player.position = map_to_world(Vector2i(map_width / 2, map_height / 2 + 2))
-	# Stop the camera from showing the empty space outside the map.
-	var cam: Camera2D = player.get_node("Camera2D")
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = map_width * TILE_SIZE
-	cam.limit_bottom = map_height * TILE_SIZE
+	for p in plan_props(grid, map_seed):
+		var prop := Prop.create(p["kind"])
+		prop.position = p["pos"]
+		entities.add_child(prop)
+	player.position = map_to_world(spawn_cell(map_width, map_height))
+	var size := Vector2i(map_width, map_height) * TILE_SIZE
+	clouds.position = Vector2.ZERO
+	clouds.size = Vector2(size)
+	camera.target = player
+	camera.set_bounds(Rect2i(Vector2i.ZERO, size))
+	camera.snap_to_target()
+	if player.has_signal("dashed"):
+		player.dashed.connect(_on_player_dashed)
 
 
-## Turns the 16x16 pictures in art/tiles.png into tiles. Water gets a
-## collision box so the player bumps into it.
-static func build_tile_set() -> TileSet:
+func _on_player_dashed() -> void:
+	camera.kick(player.facing, 5.0)
+	camera.add_trauma(0.25)
+
+
+static func spawn_cell(w: int, h: int) -> Vector2i:
+	return Vector2i(w / 2, h / 2 + 2)
+
+
+## Grass in 8 looks, plus a copy of grass that blocks movement (used under
+## water, which is drawn on top by its own layer).
+static func build_ground_tile_set() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(TILE_SIZE, TILE_SIZE)
 	ts.add_physics_layer()
-	var src := TileSetAtlasSource.new()
-	src.texture = load("res://art/tiles.png")
-	src.texture_region_size = Vector2i(TILE_SIZE, TILE_SIZE)
-	for i in Tile.size():
-		src.create_tile(Vector2i(i, 0))
-	ts.add_source(src, 0)
-	var water := src.get_tile_data(Vector2i(Tile.WATER, 0), 0)
-	var h := TILE_SIZE / 2.0
-	water.add_collision_polygon(0)
-	water.set_collision_polygon_points(0, 0, PackedVector2Array([
-		Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)]))
+	for source_id in 2:
+		var src := TileSetAtlasSource.new()
+		src.texture = load("res://art/grass.png")
+		src.texture_region_size = Vector2i(TILE_SIZE, TILE_SIZE)
+		var count := 8 if source_id == 0 else 1
+		for i in count:
+			src.create_tile(Vector2i(i, 0))
+		ts.add_source(src, source_id)
+		if source_id == 1:
+			var data := src.get_tile_data(Vector2i(0, 0), 0)
+			var h := TILE_SIZE / 2.0
+			data.add_collision_polygon(0)
+			data.set_collision_polygon_points(0, 0, PackedVector2Array([
+				Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)]))
 	return ts
 
 
@@ -51,41 +87,182 @@ static func build_tile_set() -> TileSet:
 static func generate_map(w: int, h: int, seed_value: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var grid := []
+	var g := []
 	for y in h:
 		var row := []
 		for x in w:
 			row.append(Tile.GRASS)
-		grid.append(row)
+		g.append(row)
 	# Water around the edge so you can't walk off the map.
 	for y in h:
 		for x in w:
 			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
-				grid[y][x] = Tile.WATER
+				g[y][x] = Tile.WATER
 	# A pond in the top-left area.
-	var pond := Vector2(w * 0.25, h * 0.3)
+	var pond := Vector2(w * 0.22, h * 0.3)
 	var radius: float = min(w, h) * 0.15
 	for y in h:
 		for x in w:
 			var wobble := rng.randf_range(-0.8, 0.8)
 			if Vector2(x, y).distance_to(pond) < radius + wobble:
-				grid[y][x] = Tile.WATER
-	# A tilled field to the right.
-	for y in range(int(h * 0.55), int(h * 0.8)):
+				g[y][x] = Tile.WATER
+	# A tilled field to the right, south of the path.
+	for y in range(int(h * 0.6), int(h * 0.85)):
 		for x in range(int(w * 0.6), int(w * 0.85)):
-			grid[y][x] = Tile.DIRT
-	# A stone path across the middle.
+			g[y][x] = Tile.DIRT
+	# A stone path across the middle, with a branch up to the house door.
 	var path_y := h / 2
 	for x in range(1, w - 1):
-		grid[path_y][x] = Tile.STONE
-	return grid
+		g[path_y][x] = Tile.STONE
+	var door := house_cell(w, h)
+	for y in range(door.y + 1, path_y):
+		g[y][door.x] = Tile.STONE
+		g[y][door.x - 1] = Tile.STONE
+	return g
 
 
-func paint(grid: Array) -> void:
+## The cell just in front of the house door.
+static func house_cell(w: int, h: int) -> Vector2i:
+	return Vector2i(int(w * 0.46), h / 2 - 3)
+
+
+## Where every object goes. Returns [{kind, pos}] with pos in world pixels.
+## Same seed = same layout, so it can be tested.
+static func plan_props(g: Array, seed_value: int) -> Array:
+	var h := g.size()
+	var w: int = g[0].size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7919 + 3
+	var out := []
+	var taken := {}  # cells that already hold something solid
+
+	var reserve := func(c: Vector2i, r: int) -> void:
+		for yy in range(c.y - r, c.y + r + 1):
+			for xx in range(c.x - r, c.x + r + 1):
+				taken[Vector2i(xx, yy)] = true
+	var center := func(c: Vector2i) -> Vector2:
+		return Vector2(c) * TILE_SIZE + Vector2(TILE_SIZE, TILE_SIZE) / 2.0
+
+	# House, facing the path, with a few crates and barrels beside it.
+	var door := house_cell(w, h)
+	var house_pos := Vector2(door.x * TILE_SIZE, (door.y + 1) * TILE_SIZE - 2)
+	out.append({"kind": "house", "pos": house_pos})
+	for yy in range(door.y - 6, door.y + 2):
+		for xx in range(door.x - 4, door.x + 4):
+			taken[Vector2i(xx, yy)] = true
+	out.append({"kind": "crate", "pos": house_pos + Vector2(58, -2)})
+	out.append({"kind": "barrel", "pos": house_pos + Vector2(70, -6)})
+	out.append({"kind": "barrel", "pos": house_pos + Vector2(-58, -3)})
+
+	# The field: fence around it, lavender, cabbages and sprouts inside.
+	var fx0 := int(w * 0.6)
+	var fx1 := int(w * 0.85)
+	var fy0 := int(h * 0.6)
+	var fy1 := int(h * 0.85)
+	var gate := [fx0 + 5, fx0 + 6]
+	for x in range(fx0 - 1, fx1):
+		if x not in gate:
+			out.append({"kind": "fence_h", "pos": center.call(Vector2i(x, fy0 - 1))})
+		out.append({"kind": "fence_h", "pos": center.call(Vector2i(x, fy1))})
+	out.append({"kind": "fence_post", "pos": center.call(Vector2i(fx1, fy0 - 1))})
+	out.append({"kind": "fence_post", "pos": center.call(Vector2i(gate[0], fy0 - 1))})
+	for y in range(fy0, fy1 + 1):
+		out.append({"kind": "fence_v", "pos": center.call(Vector2i(fx0 - 1, y))})
+		out.append({"kind": "fence_v", "pos": center.call(Vector2i(fx1, y))})
+	for yy in range(fy0 - 2, fy1 + 2):
+		for xx in range(fx0 - 2, fx1 + 2):
+			taken[Vector2i(xx, yy)] = true
+	for y in range(fy0, fy1):
+		for x in range(fx0, fx1):
+			var col := x - fx0
+			var pos: Vector2 = center.call(Vector2i(x, y)) + Vector2(0, 4)
+			if col < 5 and y % 2 == 1:
+				out.append({"kind": "lavender", "pos": pos})
+			elif col < 8 and y % 2 == 0:
+				out.append({"kind": "crop_cabbage", "pos": pos})
+			elif col >= 8 and rng.randf() < 0.7:
+				out.append({"kind": "crop_sprout", "pos": pos})
+
+	# Lamps along the north side of the path.
+	var path_y := h / 2
+	for x in range(5, w - 4, 9):
+		var c := Vector2i(x, path_y - 1)
+		if g[c.y][c.x] == Tile.GRASS and not taken.has(c):
+			out.append({"kind": "lamp", "pos": center.call(c) + Vector2(0, 6)})
+			reserve.call(c, 0)
+
+	# Keep the start area and the path edges clear.
+	reserve.call(spawn_cell(w, h), 2)
+	for x in w:
+		for dy in [-1, 0, 1]:
+			taken[Vector2i(x, path_y + dy)] = true
+
+	# Woods along the map edges, then a light scatter across open grass.
+	var trees := ["tree_oak", "tree_oak2", "tree_pine", "tree_pine"]
+	for y in h:
+		for x in w:
+			var c := Vector2i(x, y)
+			if g[y][x] != Tile.GRASS or taken.has(c) or _near_water(g, x, y):
+				continue
+			var edge: int = min(min(x, y), min(w - 1 - x, h - 1 - y))
+			var jitter := Vector2(rng.randf_range(-4, 4), rng.randf_range(-3, 3))
+			var pos: Vector2 = center.call(c) + jitter
+			var roll := rng.randf()
+			if edge <= 3 and roll < 0.5:
+				out.append({"kind": trees[rng.randi() % trees.size()], "pos": pos + Vector2(0, 6)})
+				reserve.call(c, 1)
+			elif roll < 0.035:
+				out.append({"kind": trees[rng.randi() % 2], "pos": pos + Vector2(0, 6)})
+				reserve.call(c, 1)
+			elif roll < 0.06:
+				out.append({"kind": ["bush", "bush_berry"][rng.randi() % 2], "pos": pos})
+				reserve.call(c, 0)
+			elif roll < 0.08:
+				out.append({"kind": ["rock", "rock_small", "stump"][rng.randi() % 3], "pos": pos})
+				reserve.call(c, 0)
+			elif roll < 0.15:
+				out.append({"kind": "flowers%d" % (rng.randi() % 4), "pos": pos})
+			elif roll < 0.27:
+				out.append({"kind": "tuft", "pos": pos})
+	return out
+
+
+static func _near_water(g: Array, x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var yy := y + dy
+			var xx := x + dx
+			if yy >= 0 and yy < g.size() and xx >= 0 and xx < g[0].size():
+				if g[yy][xx] == Tile.WATER:
+					return true
+	return false
+
+
+func paint(g: Array) -> void:
 	ground.clear()
-	for y in grid.size():
-		for x in grid[y].size():
-			ground.set_cell(Vector2i(x, y), 0, Vector2i(grid[y][x], 0))
+	for y in g.size():
+		for x in g[y].size():
+			var c := Vector2i(x, y)
+			if g[y][x] == Tile.WATER:
+				ground.set_cell(c, 1, Vector2i(0, 0))
+			else:
+				ground.set_cell(c, 0, Vector2i(_grass_variant(x, y), 0))
+	DualGrid.paint(water_layer, g, Tile.WATER)
+	DualGrid.paint(soil_layer, g, Tile.DIRT)
+	DualGrid.paint(path_layer, g, Tile.STONE)
+
+
+static func _grass_variant(x: int, y: int) -> int:
+	# Mostly plain grass, sometimes a variant with more detail.
+	var n := (x * 73856093) ^ (y * 19349663)
+	return posmod(n, 8)
+
+
+## What kind of tile a cell is (Tile.GRASS etc).
+func tile_at(cell: Vector2i) -> int:
+	if cell.y < 0 or cell.y >= grid.size() or cell.x < 0 or cell.x >= grid[0].size():
+		return Tile.WATER
+	return grid[cell.y][cell.x]
 
 
 func map_to_world(cell: Vector2i) -> Vector2:
