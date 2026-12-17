@@ -1,9 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1"]
 [ext_resource type="Texture2D" path="res://art/player.png" id="2"]
 [ext_resource type="Texture2D" path="res://art/shadow.png" id="3"]
 [ext_resource type="Texture2D" path="res://art/light.png" id="4"]
+[ext_resource type="Script" path="res://scripts/combat/player_combat.gd" id="5"]
 
 [sub_resource type="CircleShape2D" id="1"]
 radius = 4.0
@@ -63,3 +64,6 @@ texture_scale = 0.8
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("1")
+
+[node name="Combat" type="Node2D" parent="."]
+script = ExtResource("5")

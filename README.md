@@ -15,8 +15,23 @@ and GDScript.
 - Depth effects: objects sort by height on screen, soft shadows, trees that
   turn see-through when you walk behind them, wind sway, drifting cloud shadows.
 - A player who walks in 8 directions and can **dash** (short burst of speed with a cooldown).
-- Controls: WASD / arrow keys + Space to dash, a gamepad, or on phones an
-  on-screen joystick (touch the left half of the screen) and a DASH button.
+- **Combat prototype** (element idea): your attack uses whichever element
+  has a source in reach, otherwise a weak tool hit.
+  - Earth: stand by a boulder and attack to throw it. It lies where it lands
+    and can be thrown again. (Big rocks around the farm are boulders too.)
+  - Water: stand by water. Fire: stand by a fire. Air: only inside wind.
+  - A combat test area south-west of the start: three training dummies,
+    a small pond, a campfire, boulders and a patch of wind.
+  - The top-left corner shows which element your attack would use.
+- Controls (all three work at once, the game follows whatever you touch last):
+  - Keyboard + mouse: WASD / arrows to move, mouse to aim, left click (or J)
+    to attack, Space to dash.
+  - Controller: left stick to move, right stick to aim (light aim assist),
+    right trigger / X / RB to attack, A to dash.
+  - Touch: left half of the screen is a joystick; the big ATTACK button
+    (bottom right, labelled with the element in reach): tap it to attack
+    the way you face with light aim assist, or drag from it to aim and let
+    go to attack; DASH button next to it.
 - Automatic tests (GUT) that run without a screen.
 - Builds for Windows (.exe) and the web (plays in a phone browser).
 
@@ -25,6 +40,8 @@ and GDScript.
 |---|---|
 | `scenes/` | The game's building blocks (`main.tscn` is the farm, `player.tscn` the player) |
 | `scripts/` | The code. `player.gd` = movement and dash, `world.gd` = builds the map and places objects, `camera_rig.gd` = camera, `day_night.gd` = time of day, `touch_controls.gd` = phone controls, `game_input.gd` = keyboard/gamepad keys |
+| `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area |
+| `scripts/ui/hud.gd` | The corner panel (element in reach, control hints) |
 | `scripts/world/dual_grid.gd` | Auto-tiling: rounded edges for water, soil and paths from 16 tiles each |
 | `scripts/props/` | Objects. `prop_library.gd` is the list of every object (picture, shadow, collision, lights); add a line there to add a new object |
 | `shaders/` | Small GPU effects: water glints, wind sway, grass colour variation, cloud shadows, vignette |

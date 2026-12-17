@@ -1,0 +1,252 @@
+extends GutTest
+## Checks the combat rules: which element you get where, aiming, hits,
+## thrown boulders, the training dummy, and the touch attack button.
+
+const World = preload("res://scripts/world.gd")
+const Touch = preload("res://scripts/touch_controls.gd")
+
+
+class FakeTarget:
+	extends Node2D
+	var hit_radius := 7.0
+	var hits := []
+
+	func hit_center() -> Vector2:
+		return global_position
+
+	func take_hit(damage: float, push: Vector2, element: String) -> void:
+		hits.append([damage, push, element])
+
+
+class FakeWind:
+	var rect := Rect2(0, 0, 50, 50)
+
+	func contains(p: Vector2) -> bool:
+		return rect.has_point(p)
+
+
+func _node_at(pos: Vector2) -> Node2D:
+	var n: Node2D = autofree(Node2D.new())
+	n.position = pos
+	return n
+
+
+func _no_water(_p: Vector2, _r: float) -> Vector2:
+	return Vector2.INF
+
+
+func _water_at_100(p: Vector2, r: float) -> Vector2:
+	var w := Vector2(100, 0)
+	return w if p.distance_to(w) <= r else Vector2.INF
+
+
+# --- Which element is available ---
+
+func test_no_source_means_tool_hit():
+	var got := Elements.pick(Vector2.ZERO, [], [], [], _no_water)
+	assert_eq(got["element"], Elements.TOOL)
+
+
+func test_boulder_nearby_gives_earth_but_not_far_away():
+	var b := _node_at(Vector2(30, 0))
+	assert_eq(Elements.pick(Vector2.ZERO, [b], [], [], _no_water)["element"], Elements.EARTH)
+	b.position = Vector2(200, 0)
+	assert_eq(Elements.pick(Vector2.ZERO, [b], [], [], _no_water)["element"], Elements.TOOL)
+
+
+func test_fire_and_water_need_to_be_close():
+	var f := _node_at(Vector2(40, 0))
+	assert_eq(Elements.pick(Vector2.ZERO, [], [f], [], _no_water)["element"], Elements.FIRE)
+	assert_eq(Elements.pick(Vector2(80, 0), [], [], [], _water_at_100)["element"], Elements.WATER)
+	assert_eq(Elements.pick(Vector2(0, 0), [], [], [], _water_at_100)["element"], Elements.TOOL)
+
+
+func test_air_only_inside_wind():
+	var wind := FakeWind.new()
+	assert_eq(Elements.pick(Vector2(10, 10), [], [], [wind], _no_water)["element"], Elements.AIR)
+	assert_eq(Elements.pick(Vector2(80, 80), [], [], [wind], _no_water)["element"], Elements.TOOL)
+
+
+func test_closest_source_wins():
+	var b := _node_at(Vector2(30, 0))
+	var f := _node_at(Vector2(-10, 0))
+	assert_eq(Elements.pick(Vector2.ZERO, [b], [f], [], _no_water)["element"], Elements.FIRE)
+	assert_eq(Elements.pick(Vector2(25, 0), [b], [f], [], _no_water)["element"], Elements.EARTH)
+
+
+func test_elements_hit_harder_than_the_tool():
+	for e in [Elements.EARTH, Elements.WATER, Elements.FIRE]:
+		assert_gt(Elements.stats(e)["damage"], Elements.stats(Elements.TOOL)["damage"], e)
+
+
+# --- Aiming ---
+
+func test_aim_assist_bends_toward_nearby_target():
+	var t: FakeTarget = autofree(FakeTarget.new())
+	t.position = Vector2(100, 15)  # about 8.5 degrees off
+	var aim := Aim.assist(Vector2.ZERO, Vector2.RIGHT, [t], 15.0, 160.0)
+	assert_almost_eq(aim.angle(), Vector2(100, 15).angle(), 0.001)
+
+
+func test_aim_assist_leaves_aim_alone_when_target_is_off_to_the_side():
+	var t: FakeTarget = autofree(FakeTarget.new())
+	t.position = Vector2(100, 60)  # about 31 degrees off
+	assert_eq(Aim.assist(Vector2.ZERO, Vector2.RIGHT, [t], 15.0, 160.0), Vector2.RIGHT)
+	t.position = Vector2(300, 5)  # too far
+	assert_eq(Aim.assist(Vector2.ZERO, Vector2.RIGHT, [t], 15.0, 160.0), Vector2.RIGHT)
+
+
+func test_cone_check():
+	assert_true(Aim.in_cone(Vector2.ZERO, Vector2.RIGHT, Vector2(15, 3), 22.0, 110.0))
+	assert_false(Aim.in_cone(Vector2.ZERO, Vector2.RIGHT, Vector2(-15, 0), 22.0, 110.0), "behind")
+	assert_false(Aim.in_cone(Vector2.ZERO, Vector2.RIGHT, Vector2(60, 0), 22.0, 110.0), "too far")
+
+
+# --- Hitting things ---
+
+func _player_with_combat() -> Node2D:
+	var p: Node2D = autofree(load("res://scenes/player.tscn").instantiate())
+	add_child(p)
+	return p
+
+
+func test_tool_hit_only_hits_in_front():
+	var player := _player_with_combat()
+	var combat: PlayerCombat = player.get_node("Combat")
+	var front: FakeTarget = autofree(FakeTarget.new())
+	front.position = combat.origin() + Vector2(14, 0)
+	var back: FakeTarget = autofree(FakeTarget.new())
+	back.position = combat.origin() + Vector2(-20, 0)
+	var s := Elements.stats(Elements.TOOL)
+	var n := combat.hit_cone(combat.origin(), Vector2.RIGHT, s, Elements.TOOL, [front, back])
+	assert_eq(n, 1)
+	assert_eq(front.hits.size(), 1)
+	assert_eq(back.hits.size(), 0)
+	assert_eq(front.hits[0][2], Elements.TOOL)
+
+
+func test_attack_has_a_cooldown():
+	var player := _player_with_combat()
+	var combat: PlayerCombat = player.get_node("Combat")
+	combat.aim_dir = Vector2.RIGHT
+	assert_true(combat.attack())
+	assert_false(combat.attack(), "too soon")
+	combat.cooldown_left = 0.0
+	assert_true(combat.attack())
+
+
+func test_projectile_hits_target_in_its_path():
+	var t: FakeTarget = autofree(FakeTarget.new())
+	t.position = Vector2(60, 0)
+	var p: Projectile = autofree(Projectile.create(Elements.FIRE, Vector2.ZERO, Vector2.RIGHT))
+	for i in 60:
+		p.step(1.0 / 60.0, [t])
+	assert_eq(t.hits.size(), 1, "hit once, then stopped")
+	assert_eq(t.hits[0][2], Elements.FIRE)
+	assert_true(p.done)
+
+
+func test_projectile_stops_at_its_range():
+	var p: Projectile = autofree(Projectile.create(Elements.WATER, Vector2.ZERO, Vector2.UP))
+	for i in 120:
+		p.step(1.0 / 60.0, [])
+	assert_true(p.done)
+	assert_lt(p.traveled, Elements.stats(Elements.WATER)["range"] + 10.0)
+
+
+func test_thrown_boulder_lands_on_dry_ground():
+	var p: Projectile = autofree(Projectile.create(Elements.EARTH, Vector2.ZERO, Vector2.RIGHT))
+	p.can_land = func(pos: Vector2) -> bool: return pos.x < 100.0  # water past x=100
+	watch_signals(p)
+	for i in 120:
+		p.step(1.0 / 60.0, [])
+	assert_signal_emitted(p, "landed")
+	var at: Vector2 = get_signal_parameters(p, "landed")[0]
+	assert_lt(at.x, 100.0, "pulled back out of the water")
+
+
+func test_dummy_takes_damage_and_heals():
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	add_child(d)
+	d.take_hit(4.0, Vector2.RIGHT * 50.0, Elements.FIRE)
+	assert_eq(d.health, d.max_health - 4.0)
+	d._process(d.heal_delay + 0.1)
+	assert_eq(d.health, d.max_health, "back to full when left alone")
+
+
+# --- The test area on the map ---
+
+func test_test_area_has_every_source():
+	var kinds := {}
+	for p in World.plan_test_area(48, 32):
+		kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
+	assert_eq(kinds.get("dummy", 0), 3)
+	assert_gt(kinds.get("boulder", 0), 0)
+	assert_eq(kinds.get("campfire", 0), 1)
+	assert_eq(kinds.get("wind", 0), 1)
+	var grid = World.generate_map(48, 32, 1)
+	var pond: Vector2 = World.test_pond(48, 32)[0]
+	assert_eq(grid[int(pond.y)][int(pond.x)], World.Tile.WATER, "the test pond exists")
+
+
+func test_wind_patch_is_away_from_water_so_air_works_there():
+	var main = autofree(load("res://scenes/main.tscn").instantiate())
+	add_child(main)
+	var wind: WindZone = get_tree().get_first_node_in_group("wind_zones")
+	assert_not_null(wind)
+	var r := Rect2(wind.global_position + wind.area.position, wind.area.size).grow(-4)
+	for pos in [r.position, r.end, r.get_center(), Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
+		assert_eq(main.nearest_water(pos, Elements.stats(Elements.WATER)["reach"]), Vector2.INF,
+			"no water in reach at %s" % pos)
+
+
+func test_world_finds_the_pond():
+	var main = autofree(load("res://scenes/main.tscn").instantiate())
+	add_child(main)
+	var pond: Vector2 = World.test_pond(48, 32)[0]
+	var beside := (pond + Vector2(3.5, 0)) * World.TILE_SIZE
+	assert_ne(main.nearest_water(beside, 40.0), Vector2.INF)
+	assert_false(main.is_open_ground(pond * World.TILE_SIZE + Vector2(8, 8)))
+	assert_eq(get_tree().get_nodes_in_group("targets").size(), 3, "three dummies")
+
+
+# --- Controls ---
+
+func test_attack_and_aim_actions_exist():
+	for a in ["attack", "aim_left", "aim_right", "aim_up", "aim_down"]:
+		assert_true(InputMap.has_action(a), a)
+
+
+func test_touch_tap_and_drag_attack():
+	var tc: Control = autofree(Touch.new())
+	add_child(tc)
+	tc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tc.size = Vector2(640, 360)
+	tc.visible = true
+	var c: Vector2 = tc.attack_center()
+	tc.touch_down(3, c)
+	tc.touch_up(3)
+	assert_true(GameInput.take_touch_attack(), "tap attacks")
+	assert_eq(GameInput.touch_aim, Vector2.ZERO, "tap uses facing + assist")
+	tc.touch_down(4, c)
+	tc.touch_drag(4, c + Vector2(0, -40))
+	assert_almost_eq(GameInput.touch_aim.y, -1.0, 0.01, "dragging up aims up")
+	tc.touch_up(4)
+	assert_true(GameInput.take_touch_attack())
+	assert_false(GameInput.take_touch_attack(), "only once")
+
+
+func test_aim_mode_follows_last_device():
+	var old = GameInput.aim_mode
+	var mm := InputEventMouseMotion.new()
+	GameInput.update_aim_mode(mm)
+	assert_eq(GameInput.aim_mode, GameInput.AimMode.MOUSE)
+	var jm := InputEventJoypadMotion.new()
+	jm.axis = JOY_AXIS_RIGHT_X
+	jm.axis_value = 0.9
+	GameInput.update_aim_mode(jm)
+	assert_eq(GameInput.aim_mode, GameInput.AimMode.STICK)
+	var st := InputEventScreenTouch.new()
+	GameInput.update_aim_mode(st)
+	assert_eq(GameInput.aim_mode, GameInput.AimMode.TOUCH)
+	GameInput.aim_mode = old

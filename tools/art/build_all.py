@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import character  # noqa: E402
+import combat  # noqa: E402
 import props  # noqa: E402
 import tiles  # noqa: E402
 
@@ -20,4 +21,5 @@ os.makedirs(out, exist_ok=True)
 tiles.build(out)
 props.build(out)
 character.build(out)
+combat.build(out)
 print("art written to", os.path.normpath(out))

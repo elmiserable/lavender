@@ -8,6 +8,10 @@ extends Node2D
 ##   Entities - everything that stands up (player, trees, house), sorted by
 ##              y so lower things draw in front
 ##   Clouds  - drifting cloud shadows over everything
+##
+## South-west of the start there's a combat test area: training dummies, a
+## small pond (water), a campfire (fire), boulders (earth) and a patch of
+## wind (air). See plan_test_area().
 
 enum Tile { GRASS, DIRT, WATER, STONE }
 
@@ -29,6 +33,8 @@ var grid: Array = []
 
 
 func _ready() -> void:
+	add_to_group("world")
+	camera.add_to_group("camera")
 	grid = generate_map(map_width, map_height, map_seed)
 	ground.tile_set = build_ground_tile_set()
 	water_layer.tile_set = DualGrid.make_tile_set(load("res://art/water.png"))
@@ -36,9 +42,12 @@ func _ready() -> void:
 	path_layer.tile_set = DualGrid.make_tile_set(load("res://art/path.png"))
 	paint(grid)
 	for p in plan_props(grid, map_seed):
-		var prop := Prop.create(p["kind"])
-		prop.position = p["pos"]
-		entities.add_child(prop)
+		# Big rocks lying around are boulders you can throw.
+		var node: Node2D = Boulder.new() if p["kind"] == "rock" else Prop.create(p["kind"])
+		node.position = p["pos"]
+		entities.add_child(node)
+	for p in plan_test_area(map_width, map_height):
+		add_child_for_plan(p)
 	player.position = map_to_world(spawn_cell(map_width, map_height))
 	var size := Vector2i(map_width, map_height) * TILE_SIZE
 	clouds.position = Vector2.ZERO
@@ -56,7 +65,61 @@ func _on_player_dashed() -> void:
 
 
 static func spawn_cell(w: int, h: int) -> Vector2i:
-	return Vector2i(w / 2, h / 2 + 2)
+	return Vector2i(w / 2 - 3, h / 2 + 2)
+
+
+## The combat test area, in cells. Empty on maps too small to hold it.
+static func test_area(w: int, h: int) -> Rect2i:
+	if w < 40 or h < 28:
+		return Rect2i()
+	return Rect2i(2, h / 2 + 2, 20, 12)
+
+
+## What goes in the combat test area: [{kind, pos}] (pos in world pixels).
+## A wind zone also has "size". Kinds: dummy, campfire, boulder, wind.
+static func plan_test_area(w: int, h: int) -> Array:
+	var area := test_area(w, h)
+	if area.size == Vector2i.ZERO:
+		return []
+	var o := area.position  # top-left cell of the area
+	var at := func(cx: int, cy: int) -> Vector2:
+		return Vector2(o + Vector2i(cx, cy)) * TILE_SIZE + Vector2(TILE_SIZE / 2.0, TILE_SIZE - 2.0)
+	var out := []
+	for c in [Vector2i(9, 3), Vector2i(12, 3), Vector2i(10, 6)]:
+		out.append({"kind": "dummy", "pos": at.call(c.x, c.y)})
+	out.append({"kind": "campfire", "pos": at.call(13, 1)})
+	for c in [Vector2i(17, 3), Vector2i(18, 5), Vector2i(17, 7)]:
+		out.append({"kind": "boulder", "pos": at.call(c.x, c.y)})
+	out.append({"kind": "wind", "pos": Vector2(o + Vector2i(9, 7)) * TILE_SIZE,
+		"size": Vector2(7, 3) * TILE_SIZE})
+	return out
+
+
+## The small pond of the test area: centre and radius, in cells.
+static func test_pond(w: int, h: int) -> Array:
+	var area := test_area(w, h)
+	return [Vector2(area.position) + Vector2(3.5, 2.5), 2.4]
+
+
+func add_child_for_plan(p: Dictionary) -> void:
+	match p["kind"]:
+		"dummy":
+			var d := TrainingDummy.new()
+			d.position = p["pos"]
+			entities.add_child(d)
+		"campfire":
+			var f := Campfire.new()
+			f.position = p["pos"]
+			entities.add_child(f)
+		"boulder":
+			var b := Boulder.new()
+			b.position = p["pos"]
+			entities.add_child(b)
+		"wind":
+			var z := WindZone.new()
+			z.position = p["pos"]
+			z.area = Rect2(Vector2.ZERO, p["size"])
+			add_child(z)
 
 
 ## Grass in 8 looks, plus a copy of grass that blocks movement (used under
@@ -106,6 +169,13 @@ static func generate_map(w: int, h: int, seed_value: int) -> Array:
 			var wobble := rng.randf_range(-0.8, 0.8)
 			if Vector2(x, y).distance_to(pond) < radius + wobble:
 				g[y][x] = Tile.WATER
+	# The small pond in the combat test area.
+	if test_area(w, h).size != Vector2i.ZERO:
+		var tp := test_pond(w, h)
+		for y in h:
+			for x in w:
+				if Vector2(x, y).distance_to(tp[0]) < tp[1] + rng.randf_range(-0.3, 0.3):
+					g[y][x] = Tile.WATER
 	# A tilled field to the right, south of the path.
 	for y in range(int(h * 0.6), int(h * 0.85)):
 		for x in range(int(w * 0.6), int(w * 0.85)):
@@ -191,8 +261,12 @@ static func plan_props(g: Array, seed_value: int) -> Array:
 			out.append({"kind": "lamp", "pos": center.call(c) + Vector2(0, 6)})
 			reserve.call(c, 0)
 
-	# Keep the start area and the path edges clear.
+	# Keep the start area, the combat test area and the path edges clear.
 	reserve.call(spawn_cell(w, h), 2)
+	var arena := test_area(w, h)
+	for yy in range(arena.position.y - 1, arena.end.y + 1):
+		for xx in range(arena.position.x - 1, arena.end.x + 1):
+			taken[Vector2i(xx, yy)] = true
 	for x in w:
 		for dy in [-1, 0, 1]:
 			taken[Vector2i(x, path_y + dy)] = true
@@ -263,6 +337,32 @@ func tile_at(cell: Vector2i) -> int:
 	if cell.y < 0 or cell.y >= grid.size() or cell.x < 0 or cell.x >= grid[0].size():
 		return Tile.WATER
 	return grid[cell.y][cell.x]
+
+
+## The closest water to `pos` within `reach` world pixels (the nearest
+## point of a water cell), or Vector2.INF if there is none.
+func nearest_water(pos: Vector2, reach: float) -> Vector2:
+	var best := Vector2.INF
+	var best_d := INF
+	var c0 := Vector2i((pos - Vector2.ONE * reach) / TILE_SIZE)
+	var c1 := Vector2i((pos + Vector2.ONE * reach) / TILE_SIZE)
+	for y in range(c0.y, c1.y + 1):
+		for x in range(c0.x, c1.x + 1):
+			if tile_at(Vector2i(x, y)) != Tile.WATER:
+				continue
+			var cell_rect := Rect2(Vector2(x, y) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
+			var p := pos.clamp(cell_rect.position, cell_rect.end)
+			var d := pos.distance_to(p)
+			if d <= reach and d < best_d:
+				best_d = d
+				best = p
+	return best
+
+
+## True on dry ground inside the map (where a thrown boulder can rest).
+func is_open_ground(pos: Vector2) -> bool:
+	var cell := Vector2i((pos / TILE_SIZE).floor())
+	return tile_at(cell) != Tile.WATER
 
 
 func map_to_world(cell: Vector2i) -> Vector2:
