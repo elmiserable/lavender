@@ -14,9 +14,13 @@ disable_3d = "yes"
 vulkan = "no"
 openxr = "no"
 deprecated = "yes"
+# Leaves out big editor-style UI (rich text, trees, text editors, file
+# dialogs, color pickers). The game draws its own UI.
+disable_advanced_gui = "yes"
 
 # Keep: gdscript, 2D physics, freetype + simple text server (UI text),
-# webp (our imported textures), svg (default UI theme icons), regex, noise.
+# webp (our imported textures), svg (default UI theme icons), navigation_2d
+# (TileMapLayer errors on every cell without it).
 module_text_server_adv_enabled = "no"
 module_text_server_fb_enabled = "yes"
 
@@ -48,6 +52,7 @@ module_mbedtls_enabled = "no"
 module_meshoptimizer_enabled = "no"
 module_mobile_vr_enabled = "no"
 module_mp3_enabled = "no"
+module_noise_enabled = "no"
 module_msdfgen_enabled = "no"
 module_multiplayer_enabled = "no"
 module_navigation_3d_enabled = "no"
@@ -55,6 +60,7 @@ module_objectdb_profiler_enabled = "no"
 module_ogg_enabled = "no"
 module_openxr_enabled = "no"
 module_raycast_enabled = "no"
+module_regex_enabled = "no"
 module_tga_enabled = "no"
 module_theora_enabled = "no"
 module_tinyexr_enabled = "no"
