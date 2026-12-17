@@ -163,21 +163,24 @@ func test_earth_works_anywhere():
 
 
 func test_earth_moves_per_button():
-	assert_eq(Elements.move_for(Elements.EARTH, Elements.LIGHT), Elements.EARTH_SPIKE)
+	assert_eq(Elements.move_for(Elements.EARTH, Elements.LIGHT), Elements.EARTH_DIRT)
 	assert_eq(Elements.move_for(Elements.EARTH, Elements.AOE), Elements.EARTH_SLAM)
 	assert_eq(Elements.move_for(Elements.EARTH, Elements.HEAVY, true), Elements.EARTH, "boulder")
 	assert_eq(Elements.move_for(Elements.EARTH, Elements.HEAVY, false), Elements.EARTH_PEBBLE)
 	assert_eq(Elements.move_for(Elements.WATER, Elements.HEAVY), "", "water has no heavy yet")
 
 
-func test_spike_hits_only_the_spot_in_front():
-	var front: FakeTarget = autofree(FakeTarget.new())
-	front.position = Vector2(22, 0)
-	var far: FakeTarget = autofree(FakeTarget.new())
-	far.position = Vector2(60, 0)
-	var s := Elements.stats(Elements.EARTH_SPIKE)
-	assert_eq(EarthSpike.hit_at(Vector2(22, 0), Vector2.RIGHT, s, [front, far]), 1)
-	assert_eq(front.hits[0][2], Elements.EARTH)
+func test_dirt_throw_stuns_for_a_second():
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	add_child(d)
+	d.position = Vector2(50, 12)
+	var p: Projectile = autofree(Projectile.create(Elements.EARTH_DIRT, Vector2.ZERO, Vector2.RIGHT))
+	for i in 30:
+		p.step(1.0 / 60.0, [d])
+	assert_true(p.done, "hit the dummy")
+	assert_true(d.is_stunned())
+	assert_almost_eq(d.stunned_left, 1.0, 0.05, "about one second")
+	assert_lt(d.health, d.max_health)
 
 
 func test_slam_hits_all_around_and_stuns():

@@ -5,8 +5,8 @@ extends RefCounted
 ##
 ## Stances: you switch between the four elements. Each stance has three
 ## attack buttons: light, AoE and heavy (see MOVES).
-## Earth works anywhere on the ground: the spike and the slam come out of
-## the ground under you, and the heavy throw uses a nearby boulder or, if
+## Earth works anywhere on the ground: the dirt throw and the slam use the
+## ground under you, and the heavy throw uses a nearby boulder or, if
 ## there is none, a small rock pulled from beside you.
 ## Water, fire and air only work near their source; otherwise the attack
 ## fizzles with no effect. They only have their light attack so far.
@@ -21,7 +21,7 @@ extends RefCounted
 
 const TOOL := "tool"
 ## Earth's moves (they're attacks, not elements, but share the STATS table).
-const EARTH_SPIKE := "earth_spike"
+const EARTH_DIRT := "earth_dirt"
 const EARTH_SLAM := "earth_slam"
 const EARTH_PEBBLE := "earth_pebble"
 
@@ -35,8 +35,8 @@ const FIRE := "fire"
 const AIR := "air"
 
 ## kind: "swing" = short arc right in front of you, "bolt" = flies forward,
-##       "gust" = wide cone push, "spike" = rises from the ground at `range`
-##       in front of you, "slam" = ring all around you.
+##       "gust" = wide cone push, "slam" = ring all around you.
+## stun: seconds a hit target is stunned (optional).
 ## element: which element a move belongs to (for colours and hit effects).
 ## reach: how close the source must be (world pixels, 16 = one tile).
 const STATS := {
@@ -48,8 +48,9 @@ const STATS := {
 		"push": 170.0, "cooldown": 0.35, "reach": 40.0, "color": Color(0.45, 0.75, 1.0)},
 	FIRE: {"kind": "bolt", "damage": 4.0, "speed": 200.0, "range": 125.0, "radius": 5.0,
 		"push": 30.0, "cooldown": 0.45, "reach": 48.0, "color": Color(1.0, 0.6, 0.2)},
-	EARTH_SPIKE: {"kind": "spike", "element": EARTH, "damage": 3.0, "range": 22.0,
-		"radius": 9.0, "push": 60.0, "cooldown": 0.4, "color": Color(0.62, 0.55, 0.5)},
+	EARTH_DIRT: {"kind": "bolt", "element": EARTH, "damage": 1.0, "speed": 230.0,
+		"range": 95.0, "radius": 5.0, "push": 20.0, "stun": 1.0, "cooldown": 0.45,
+		"color": Color(0.55, 0.38, 0.25)},
 	EARTH_SLAM: {"kind": "slam", "element": EARTH, "damage": 2.0, "range": 40.0,
 		"push": 110.0, "stun": 1.5, "cooldown": 1.6, "color": Color(0.72, 0.6, 0.45)},
 	EARTH_PEBBLE: {"kind": "bolt", "element": EARTH, "damage": 3.0, "speed": 240.0,
@@ -76,7 +77,7 @@ static func move_for(stance: String, slot: String, boulder_near := false) -> Str
 	if stance == EARTH:
 		match slot:
 			LIGHT:
-				return EARTH_SPIKE
+				return EARTH_DIRT
 			AOE:
 				return EARTH_SLAM
 			HEAVY:

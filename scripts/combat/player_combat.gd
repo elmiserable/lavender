@@ -5,7 +5,8 @@ extends Node2D
 ## Stances: you are always in one of the four element stances (earth,
 ## water, fire, air) and switch between them. Three attack buttons (light,
 ## AoE, heavy) use the stance's moves (see Elements.move_for).
-## Earth works anywhere: spike (light), ground slam that stuns (AoE), and
+## Earth works anywhere: a thrown clump of dirt that stuns (light), a
+## ground slam that stuns (AoE), and
 ## throwing a nearby boulder, or a small rock if none is near (heavy).
 ## Water, fire and air only work if their source is close by (see
 ## Elements.find_source), otherwise they fizzle; so far they only have a
@@ -215,14 +216,6 @@ func _use(move: String) -> bool:
 		"gust":
 			Fx.gust(fx_parent, start, dir, s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
-		"spike":
-			var feet: Vector2 = get_parent().global_position
-			var at: Vector2 = feet + dir * s["range"]
-			var spike := EarthSpike.new()
-			fx_parent.add_child(spike)
-			spike.global_position = at
-			EarthSpike.hit_at(at, dir, s, targets)
-			Fx.burst(fx_parent, at + Vector2(0, -2), s["color"], 6.0)
 		"slam":
 			var feet: Vector2 = get_parent().global_position
 			Fx.shockwave(fx_parent, feet, s["range"], s["color"])
@@ -230,8 +223,9 @@ func _use(move: String) -> bool:
 			get_tree().call_group("camera", "add_trauma", 0.35)
 			slam_at(feet, s, targets)
 		"bolt":
+			# Earth's dirt and small rock come up from the ground beside you.
 			var from: Vector2 = available["point"] if move == Elements.EARTH or element != Elements.EARTH \
-				else start + dir.orthogonal() * 8.0
+				else get_parent().global_position + dir.orthogonal() * 8.0
 			Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
 			var p := Projectile.create(move, start, dir)
 			if move == Elements.EARTH:

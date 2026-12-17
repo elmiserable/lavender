@@ -1,7 +1,7 @@
 class_name Projectile
 extends Node2D
 ## An element attack flying forward: a thrown boulder, a small thrown rock,
-## a ball of water or a ball of fire. Moves in a straight line, hits the
+## a clump of dirt, a ball of water or a ball of fire. Moves in a straight line, hits the
 ## first target it touches, and stops after its range. A thrown boulder
 ## lands and lies there again; a small rock crumbles.
 
@@ -14,6 +14,8 @@ var velocity := Vector2.ZERO
 var damage := 1.0
 var push := 0.0
 var radius := 5.0
+## Seconds a hit target is stunned (0 = no stun).
+var stun := 0.0
 var max_distance := 120.0
 var color := Color.WHITE
 ## Optional Callable(pos) -> bool, true where a boulder can rest (dry land).
@@ -39,8 +41,9 @@ static func create(move_name: String, pos: Vector2, dir: Vector2) -> Projectile:
 	p.radius = s["radius"]
 	p.max_distance = s["range"]
 	p.color = s["color"]
+	p.stun = s.get("stun", 0.0)
 	p.z_index = 5
-	if p.element == Elements.EARTH:
+	if move_name in [Elements.EARTH, Elements.EARTH_PEBBLE]:
 		p._rock = Sprite2D.new()
 		p._rock.texture = preload("res://art/rock.png") if move_name == Elements.EARTH \
 			else preload("res://art/rock_small.png")
@@ -75,6 +78,8 @@ func step(delta: float, targets: Array) -> void:
 			continue
 		if position.distance_to(t.hit_center()) <= radius + t.hit_radius:
 			t.take_hit(damage, velocity.normalized() * push, element)
+			if stun > 0.0 and t.has_method("stun"):
+				t.stun(stun)
 			_finish(true)
 			return
 	if traveled >= max_distance:
@@ -104,7 +109,22 @@ func _finish(hit_something: bool) -> void:
 
 
 func _draw() -> void:
-	if element == Elements.EARTH:
+	if move == Elements.EARTH_DIRT:
+		# A clump of dirt shedding crumbs behind it.
+		for i in _trail.size():
+			var k := 1.0 - float(i) / _trail.size()
+			var off := Vector2(sin(i * 2.1 + _t * 9.0), cos(i * 1.7)) * 2.0
+			draw_rect(Rect2(_trail[i] - position + off, Vector2(2, 2)), Color(color.darkened(0.2), 0.9 * k))
+		# A lumpy, tumbling clod: a few overlapping blobs.
+		for j in 5:
+			var off := Vector2.from_angle(_t * 12.0 + j * 1.3) * (radius * 0.55)
+			draw_circle(off, radius * (0.55 + 0.1 * (j % 2)), color.darkened(0.3))
+		for j in 3:
+			var off := Vector2.from_angle(_t * 12.0 + j * 2.1) * (radius * 0.35) + Vector2(-0.5, -1)
+			draw_circle(off, radius * 0.4, color)
+		draw_rect(Rect2(Vector2(-2, -3), Vector2(2, 1)), color.lightened(0.35))
+		return
+	if _rock:
 		# Only a shadow on the ground under the flying rock.
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
 		draw_circle(Vector2.ZERO, 8.0 if move == Elements.EARTH else 4.0, Color(0.12, 0.06, 0.2, 0.3))

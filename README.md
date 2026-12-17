@@ -18,8 +18,8 @@ and GDScript.
 - **Combat prototype** (element idea): four stances, earth, water, fire
   and air, that you switch between. Each stance gets three attacks: light,
   AoE and heavy. The weak tool hit is a separate button and always works.
-  - Earth (done, works anywhere): light = a stone spike bursts from the
-    ground in front of you; AoE = slam the ground, damaging and stunning
+  - Earth (done, works anywhere): light = throw a clump of dirt that stuns
+    for a second; AoE = slam the ground, damaging and stunning
     everything around you; heavy = throw a nearby boulder at the enemy (it
     lies where it lands and can be thrown again), or a small rock from
     beside you if no boulder is near.
