@@ -10,9 +10,46 @@ on:
 
 env:
   GODOT_VERSION: 4.7.2
+  EM_VERSION: 4.0.11
 
 jobs:
+  # Our own smaller web engine (2D only, unused parts left out) so the game
+  # downloads and starts faster on phones. Building it takes ~10 minutes, so
+  # it is cached and only rebuilt when the Godot version or
+  # tools/web_template/custom.py changes.
+  web-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: web-template
+          key: web-template-${{ env.GODOT_VERSION }}-em${{ env.EM_VERSION }}-${{ hashFiles('tools/web_template/custom.py') }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EM_VERSION }}
+
+      - name: Build web engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install scons
+          git clone --depth 1 --branch ${GODOT_VERSION}-stable https://github.com/godotengine/godot.git godot-src
+          cd godot-src
+          scons -j$(nproc) target=template_release profile=../tools/web_template/custom.py
+          mkdir -p ../web-template
+          cp bin/godot.web.template_release.wasm32.nothreads.zip ../web-template/web_nothreads_release.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-template
+          path: web-template
+
   build:
+    needs: web-template
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +64,14 @@ jobs:
           mkdir -p $dest
           unzip -q -j tpl.tpz 'templates/web_nothreads_*' 'templates/windows_*x86_64*' 'templates/version.txt' -d $dest
           rm godot.zip tpl.tpz
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-template
+          path: web-template
+
+      - name: Use our smaller web engine
+        run: cp web-template/web_nothreads_release.zip ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/web_nothreads_release.zip
 
       - name: Import project
         run: godot --headless --path . --import
