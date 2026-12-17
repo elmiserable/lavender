@@ -271,6 +271,62 @@ func test_other_stances_have_no_heavy_or_aoe_yet():
 	assert_true(combat.attack(Elements.LIGHT))
 
 
+# --- Light attack combo ---
+
+func _ready_again(combat: PlayerCombat) -> void:
+	# Let the cooldown run out (but stay inside the combo window).
+	var t := combat.cooldown_left
+	combat._physics_process(0.0)  # no-op tick keeps state
+	combat.cooldown_left = 0.0
+	combat.combo_left = maxf(0.0, combat.combo_left - t)
+
+
+func test_light_chains_three_steps_then_starts_over():
+	var combat := _earth_player()
+	var steps := []
+	for i in 4:
+		assert_true(combat.attack(Elements.LIGHT))
+		steps.append(combat.last_combo_step)
+		_ready_again(combat)
+	assert_eq(steps, [1, 2, 3, 1])
+
+
+func test_combo_resets_if_you_wait():
+	var combat := _earth_player()
+	combat.attack(Elements.LIGHT)
+	combat.cooldown_left = 0.0
+	combat.combo_left = 0.0  # waited too long
+	combat.combo_step = 0
+	combat.attack(Elements.LIGHT)
+	assert_eq(combat.last_combo_step, 1)
+
+
+func test_other_attacks_break_the_combo():
+	var combat := _earth_player()
+	combat.attack(Elements.LIGHT)
+	_ready_again(combat)
+	combat.attack(Elements.AOE)
+	_ready_again(combat)
+	combat.attack(Elements.LIGHT)
+	assert_eq(combat.last_combo_step, 1)
+
+
+func test_finisher_is_stronger():
+	var base := Elements.stats(Elements.EARTH_DIRT)
+	var fin := PlayerCombat.combo_stats(base, 3)
+	assert_gt(fin["damage"], base["damage"])
+	assert_gt(fin["range"], base["range"])
+	assert_eq(PlayerCombat.combo_stats(base, 2), base, "steps 1 and 2 are normal")
+
+
+func test_pressing_light_slightly_early_is_remembered():
+	var combat := _earth_player()
+	combat.attack(Elements.LIGHT)
+	combat.cooldown_left = 0.1
+	assert_false(combat.attack(Elements.LIGHT), "still cooling down")
+	assert_true(combat._buffered_light, "but the press is kept")
+
+
 func test_stance_without_its_element_fizzles():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")

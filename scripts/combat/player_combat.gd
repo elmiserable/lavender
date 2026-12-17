@@ -12,6 +12,11 @@ extends Node2D
 ## Elements.find_source), otherwise they fizzle; so far they only have a
 ## light attack. The tool hit is a separate button that always works.
 ##
+## Light combo: pressing light again soon after a light attack chains it,
+## up to three steps. Steps 1 and 2 are the normal attack (the visual
+## sweeps from one side, then the other); step 3 is a bigger finisher.
+## Waiting too long, or using another attack, starts over at step 1.
+##
 ## Aiming:
 ##   mouse      - toward the mouse pointer, no assist
 ##   controller - right stick, with light aim assist; if the stick is
@@ -33,6 +38,16 @@ const FIZZLE_COOLDOWN := 0.25
 ## The heavy attack is thrown "toward the enemy", so it gets a stronger
 ## pull toward targets, with every device.
 const ASSIST_HEAVY := 25.0
+## Light combo: how many steps, how long after an attack's cooldown you
+## still have to press again to continue, and how early a press during the
+## cooldown is remembered (so mashing doesn't drop inputs).
+const COMBO_STEPS := 3
+const COMBO_WINDOW := 0.45
+const COMBO_BUFFER := 0.2
+## The finisher (step 3): multipliers on the light attack's numbers, and
+## the extra pause after it before you can attack again.
+const FINISHER := {"damage": 2.0, "range": 1.35, "arc": 1.3, "push": 2.5, "radius": 1.5}
+const FINISHER_RECOVERY := 0.25
 
 var aim_dir := Vector2.DOWN
 var stance := Elements.EARTH
@@ -45,6 +60,10 @@ var cooldown_left := 0.0
 var _highlighted: Node2D
 ## The enemy the current heavy throw is aimed at (null = just the aim line).
 var _heavy_target: Node2D
+## Last light combo step done (0 = none), and time left to continue it.
+var combo_step := 0
+var combo_left := 0.0
+var _buffered_light := false
 
 
 func _ready() -> void:
@@ -54,6 +73,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	cooldown_left = maxf(0.0, cooldown_left - delta)
+	combo_left = maxf(0.0, combo_left - delta)
+	if combo_left <= 0.0:
+		combo_step = 0
 	_read_stance_input()
 	refresh_available()
 	aim_dir = compute_aim()
@@ -70,7 +92,10 @@ func _physics_process(delta: float) -> void:
 		if GameInput.touch_aim != Vector2.ZERO:
 			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
 	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
+	if slot == "" and _buffered_light and cooldown_left <= 0.0:
+		slot = Elements.LIGHT
 	if slot != "":
+		_buffered_light = false
 		attack(slot)
 	elif wants_tool:
 		tool_hit()
@@ -181,9 +206,14 @@ func move_for(slot: String) -> String:
 ## source isn't close by or it has no such attack yet, or while cooling down.
 func attack(slot := Elements.LIGHT) -> bool:
 	if cooldown_left > 0.0:
+		if slot == Elements.LIGHT and cooldown_left <= COMBO_BUFFER:
+			_buffered_light = true
 		return false
 	var move := move_for(slot)
+	if slot != Elements.LIGHT:
+		reset_combo()
 	if move == "" or not has_source():
+		reset_combo()
 		cooldown_left = FIZZLE_COOLDOWN
 		if is_inside_tree():
 			Fx.spawn(get_parent().get_parent(), Fx.Kind.FIZZLE, origin() + aim_dir * 10.0,
@@ -196,20 +226,64 @@ func attack(slot := Elements.LIGHT) -> bool:
 			ASSIST_HEAVY, ASSIST_RANGE + 40.0)
 		if _heavy_target:
 			aim_dir = (_heavy_target.hit_center() - origin()).normalized()
-	return _use(move)
+	if slot != Elements.LIGHT:
+		return _use(move)
+	var step := combo_step + 1 if combo_step > 0 and combo_step < COMBO_STEPS else 1
+	var ok := _use(move, step)
+	combo_step = step
+	if step == COMBO_STEPS:
+		cooldown_left += FINISHER_RECOVERY
+		combo_left = 0.0
+		combo_step = 0
+	else:
+		combo_left = cooldown_left + COMBO_WINDOW
+	last_combo_step = step
+	return ok
+
+
+## The step number of the last light attack (1-3), for tests and the UI.
+var last_combo_step := 0
+
+
+func reset_combo() -> void:
+	combo_step = 0
+	combo_left = 0.0
+	_buffered_light = false
+
+
+## Numbers for a light combo step: step 3 is the finisher.
+static func combo_stats(s: Dictionary, step: int) -> Dictionary:
+	if step < COMBO_STEPS:
+		return s
+	var out := s.duplicate()
+	for k in FINISHER:
+		if out.has(k):
+			out[k] = out[k] * FINISHER[k]
+	return out
 
 
 ## The weak tool hit. Works anywhere, in any stance.
 func tool_hit() -> bool:
 	if cooldown_left > 0.0:
 		return false
+	reset_combo()
 	return _use(Elements.TOOL)
 
 
-func _use(move: String) -> bool:
+## Does a move. step > 0 means a light combo step (3 = finisher).
+func _use(move: String, step := 0) -> bool:
 	var element := Elements.element_of(move)
-	var s := Elements.stats(move)
+	var s := combo_stats(Elements.stats(move), step)
 	cooldown_left = s["cooldown"]
+	# Combo steps 1 and 2 sweep their visual from alternate sides.
+	var fx_turn := 0.0
+	if step == 1:
+		fx_turn = -0.25
+	elif step == 2:
+		fx_turn = 0.25
+	if step == COMBO_STEPS and is_inside_tree():
+		get_tree().call_group("camera", "add_trauma", 0.2)
+		get_tree().call_group("camera", "kick", aim_dir, 3.0)
 	var dir := aim_dir.normalized()
 	var start := origin()
 	var fx_parent := get_parent().get_parent()
@@ -219,11 +293,11 @@ func _use(move: String) -> bool:
 			Fx.swing(fx_parent, start, dir, s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
 		"gust":
-			Fx.gust(fx_parent, start, dir, s["range"], s["arc"], s["color"])
+			Fx.gust(fx_parent, start, dir.rotated(fx_turn), s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
 		"dirt":
-			Fx.dirt(fx_parent, get_parent().global_position + Vector2(0, -3), dir, s["range"], s["arc"],
-				s["color"])
+			Fx.dirt(fx_parent, get_parent().global_position + Vector2(0, -3), dir.rotated(fx_turn),
+				s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
 		"slam":
 			var feet: Vector2 = get_parent().global_position
@@ -242,6 +316,9 @@ func _use(move: String) -> bool:
 			else:
 				Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
 				p = Projectile.create(move, start, dir)
+				p.damage = s["damage"]
+				p.push = s["push"]
+				p.radius = s["radius"]
 			fx_parent.add_child(p)
 	if "facing" in get_parent():
 		get_parent().facing = dir
@@ -323,3 +400,11 @@ func _draw() -> void:
 		draw_line(base - side + o, tip + o, ink, 1.5)
 	draw_line(base + side, tip, Color(c, a), 1.5)
 	draw_line(base - side, tip, Color(c, a), 1.5)
+	# Light combo: small pips under the player for the steps done so far.
+	if combo_step > 0:
+		var feet := to_local(get_parent().global_position) + Vector2(-6, 5)
+		for i in COMBO_STEPS:
+			var filled := i < combo_step
+			var r := Rect2(feet + Vector2(i * 4, 0), Vector2(3, 3))
+			draw_rect(r.grow(1), Color(0.13, 0.09, 0.18, 0.8))
+			draw_rect(r, Color(1.0, 0.95, 0.8) if filled else Color(0.4, 0.35, 0.45))

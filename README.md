@@ -23,6 +23,9 @@ and GDScript.
     everything around you; heavy = a nearby boulder lifts off and flies at the enemy (it
     lies where it lands and can be thrown again), or a small rock from
     beside you if no boulder is near.
+  - Light attacks chain: press light again quickly for a 3-step combo
+    (steps 1 and 2 sweep from alternate sides, step 3 is a bigger finisher).
+    Pips under the player show the step.
   - Water, fire and air only work near their source (water, a fire, inside
     wind) and so far only have their light attack.
   - A combat test area south-west of the start: three training dummies,
