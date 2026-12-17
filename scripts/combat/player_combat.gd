@@ -3,10 +3,13 @@ extends Node2D
 ## The player's attacks. Lives as a child of the player.
 ##
 ## Stances: you are always in one of the four element stances (earth,
-## water, fire, air) and switch between them. The attack button uses the
-## stance's element, but only if its source is close by (see
-## Elements.find_source); otherwise it fizzles and does nothing. The tool
-## hit is a separate button that always works.
+## water, fire, air) and switch between them. Three attack buttons (light,
+## AoE, heavy) use the stance's moves (see Elements.move_for).
+## Earth works anywhere: spike (light), ground slam that stuns (AoE), and
+## throwing a nearby boulder, or a small rock if none is near (heavy).
+## Water, fire and air only work if their source is close by (see
+## Elements.find_source), otherwise they fizzle; so far they only have a
+## light attack. The tool hit is a separate button that always works.
 ##
 ## Aiming:
 ##   mouse      - toward the mouse pointer, no assist
@@ -26,6 +29,9 @@ const ASSIST_STICK := 15.0
 const ASSIST_TOUCH := 22.0
 const ASSIST_RANGE := 160.0
 const FIZZLE_COOLDOWN := 0.25
+## The heavy attack is thrown "toward the enemy", so it gets a stronger
+## pull toward targets, with every device.
+const ASSIST_HEAVY := 25.0
 
 var aim_dir := Vector2.DOWN
 var stance := Elements.EARTH
@@ -48,14 +54,21 @@ func _physics_process(delta: float) -> void:
 	_read_stance_input()
 	refresh_available()
 	aim_dir = compute_aim()
-	var wants := Input.is_action_just_pressed("attack")
-	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
-	if GameInput.take_touch_attack():
-		wants = true
+	var slot := ""
+	if Input.is_action_just_pressed("attack"):
+		slot = Elements.LIGHT
+	elif Input.is_action_just_pressed("attack_heavy"):
+		slot = Elements.HEAVY
+	elif Input.is_action_just_pressed("attack_aoe"):
+		slot = Elements.AOE
+	var touch_slot := GameInput.take_touch_attack()
+	if touch_slot != "":
+		slot = touch_slot
 		if GameInput.touch_aim != Vector2.ZERO:
 			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
-	if wants:
-		attack()
+	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
+	if slot != "":
+		attack(slot)
 	elif wants_tool:
 		tool_hit()
 	queue_redraw()
@@ -99,8 +112,14 @@ func current_element() -> String:
 	return stance
 
 
+## True if the stance's attacks work here.
 func has_source() -> bool:
-	return available["found"]
+	return available["found"] or not Elements.needs_source(stance)
+
+
+## True if a boulder is in reach to throw (earth's heavy attack).
+func boulder_near() -> bool:
+	return stance == Elements.EARTH and available["source"] is Boulder
 
 
 ## Looks around for element sources.
@@ -116,7 +135,7 @@ func refresh_available() -> void:
 	var winds := tree.get_nodes_in_group("wind_zones")
 	for e in Elements.ORDER:
 		var found := Elements.find_source(e, pos, boulders, fires, winds, water)
-		in_reach[e] = found["found"]
+		in_reach[e] = found["found"] or not Elements.needs_source(e)
 		if e == stance:
 			available = found
 	var src = available["source"]
@@ -149,19 +168,29 @@ func _assisted(dir: Vector2, angle: float) -> Vector2:
 	return Aim.assist(origin(), dir, get_tree().get_nodes_in_group("targets"), angle, ASSIST_RANGE)
 
 
-## Uses the stance's element in aim_dir. Returns false (and does nothing
-## but a little fizzle) if its source isn't close by, or while cooling down.
-func attack() -> bool:
+## The move a slot would use right now ("" if the stance has none yet).
+func move_for(slot: String) -> String:
+	return Elements.move_for(stance, slot, boulder_near())
+
+
+## Uses the stance's attack for `slot` (light, aoe or heavy) in aim_dir.
+## Returns false (and does nothing but a little fizzle) if the stance's
+## source isn't close by or it has no such attack yet, or while cooling down.
+func attack(slot := Elements.LIGHT) -> bool:
 	if cooldown_left > 0.0:
 		return false
-	if not available["found"]:
+	var move := move_for(slot)
+	if move == "" or not has_source():
 		cooldown_left = FIZZLE_COOLDOWN
 		if is_inside_tree():
 			Fx.spawn(get_parent().get_parent(), Fx.Kind.FIZZLE, origin() + aim_dir * 10.0,
 				Elements.stats(stance)["color"], 0.4)
 		fizzled.emit(stance)
 		return false
-	return _use(stance)
+	if slot == Elements.HEAVY:
+		aim_dir = Aim.assist(origin(), aim_dir, get_tree().get_nodes_in_group("targets"),
+			ASSIST_HEAVY, ASSIST_RANGE + 40.0)
+	return _use(move)
 
 
 ## The weak tool hit. Works anywhere, in any stance.
@@ -171,8 +200,9 @@ func tool_hit() -> bool:
 	return _use(Elements.TOOL)
 
 
-func _use(element: String) -> bool:
-	var s := Elements.stats(element)
+func _use(move: String) -> bool:
+	var element := Elements.element_of(move)
+	var s := Elements.stats(move)
 	cooldown_left = s["cooldown"]
 	var dir := aim_dir.normalized()
 	var start := origin()
@@ -185,10 +215,26 @@ func _use(element: String) -> bool:
 		"gust":
 			Fx.gust(fx_parent, start, dir, s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
+		"spike":
+			var feet: Vector2 = get_parent().global_position
+			var at: Vector2 = feet + dir * s["range"]
+			var spike := EarthSpike.new()
+			fx_parent.add_child(spike)
+			spike.global_position = at
+			EarthSpike.hit_at(at, dir, s, targets)
+			Fx.burst(fx_parent, at + Vector2(0, -2), s["color"], 6.0)
+		"slam":
+			var feet: Vector2 = get_parent().global_position
+			Fx.shockwave(fx_parent, feet, s["range"], s["color"])
+			Fx.burst(fx_parent, feet, s["color"], 14.0)
+			get_tree().call_group("camera", "add_trauma", 0.35)
+			slam_at(feet, s, targets)
 		"bolt":
-			Fx.pull(fx_parent, available["point"] + BODY_OFFSET * 0.5, start, s["color"])
-			var p := Projectile.create(element, start, dir)
-			if element == Elements.EARTH:
+			var from: Vector2 = available["point"] if move == Elements.EARTH or element != Elements.EARTH \
+				else start + dir.orthogonal() * 8.0
+			Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
+			var p := Projectile.create(move, start, dir)
+			if move == Elements.EARTH:
 				_throw_boulder(p)
 			fx_parent.add_child(p)
 	if "facing" in get_parent():
@@ -203,6 +249,22 @@ func hit_cone(start: Vector2, dir: Vector2, s: Dictionary, element: String, targ
 	for t in targets:
 		if Aim.in_cone(start, dir, t.hit_center(), s["range"], s["arc"], t.hit_radius):
 			t.take_hit(s["damage"], dir * s["push"], element)
+			count += 1
+	return count
+
+
+## Earth's slam: damages, pushes away and stuns everything standing within
+## range of `center`. Returns how many were hit.
+func slam_at(center: Vector2, s: Dictionary, targets: Array) -> int:
+	var count := 0
+	for t in targets:
+		var feet: Vector2 = t.global_position
+		var d := feet.distance_to(center)
+		if d <= s["range"] + t.hit_radius:
+			var away := (feet - center).normalized() if d > 1.0 else Vector2.DOWN
+			t.take_hit(s["damage"], away * s["push"], Elements.EARTH)
+			if t.has_method("stun"):
+				t.stun(s["stun"])
 			count += 1
 	return count
 
@@ -232,7 +294,7 @@ func _draw() -> void:
 	var base := to_local(origin()) + aim_dir * 16.0
 	var side := aim_dir.orthogonal() * 3.0
 	var tip := base + aim_dir * 4.0
-	var a := 0.9 if cooldown_left <= 0.0 and available["found"] else 0.35
+	var a := 0.9 if cooldown_left <= 0.0 and has_source() else 0.35
 	var ink := Color(0.13, 0.09, 0.18, a * 0.7)
 	for o in [Vector2(1, 0), Vector2(0, 1)]:
 		draw_line(base + side + o, tip + o, ink, 1.5)

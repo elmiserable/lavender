@@ -105,3 +105,55 @@ def campfire_sheet():
 def build(out_dir):
     save(dummy(), f"{out_dir}/dummy.png")
     save(campfire_sheet(), f"{out_dir}/campfire.png")
+    build_earth(out_dir)
+
+
+def earth_spike_frame(h):
+    """A jagged stone spike breaking out of the ground, `h` pixels tall
+    (16x22 frame). Anchor bottom-centre."""
+    W, H = 16, 22
+    img = canvas(W, H)
+    base = H - 3
+    # Cracked earth around the base.
+    for x in range(2, 14):
+        if _hash(x, 0, 21) > 0.35:
+            img[base + 1, x] = PAL["d2"]
+        if 4 < x < 12:
+            img[base + 2, x] = PAL["d1"]
+    if h <= 0:
+        return outline(img)
+    # Main spike: a leaning triangle, lit from the left.
+    for y in range(base - h, base + 1):
+        t = (y - (base - h)) / max(1, h)  # 0 at the tip, 1 at the base
+        half = 0.5 + t * 4.2
+        cx = 8 + (1 - t) * 0.8
+        for x in range(W):
+            dx = x + 0.5 - cx
+            if abs(dx) < half:
+                rel = dx / half
+                c = PAL["s4"] if rel < -0.45 else PAL["s3"] if rel < 0.05 else PAL["s2"] if rel < 0.6 else PAL["s1"]
+                if t > 0.75 and _hash(x, y, 4) > 0.6:
+                    c = PAL["d3"]  # soil stuck to the base
+                img[y, x] = c
+    # A smaller shard beside it.
+    sh = h // 2
+    for y in range(base - sh, base + 1):
+        t = (y - (base - sh)) / max(1, sh)
+        half = 0.4 + t * 1.8
+        for x in range(W):
+            dx = x + 0.5 - 12.5
+            if abs(dx) < half and not img[y, x, 3]:
+                img[y, x] = PAL["s2"] if dx < 0 else PAL["s1"]
+    return outline(img)
+
+
+def earth_spike_sheet():
+    """Frames: rising (4 px, 10 px), full (16 px), crumbling (8 px)."""
+    sheet = canvas(16 * 4, 22)
+    for i, h in enumerate([5, 11, 17, 9]):
+        paste(sheet, earth_spike_frame(h), i * 16, 0)
+    return sheet
+
+
+def build_earth(out_dir):
+    save(earth_spike_sheet(), f"{out_dir}/earth_spike.png")

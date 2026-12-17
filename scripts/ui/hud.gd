@@ -4,10 +4,10 @@ extends Control
 ## controls for the device you're using.
 
 const HINTS := {
-	GameInput.AimMode.KEYS: "Stance: 1-4 or Q/E   Element: click / J   Tool: right click / K   Dash: Space",
-	GameInput.AimMode.MOUSE: "Stance: 1-4, Q/E or wheel   Element: left click   Tool: right click   Dash: Space",
-	GameInput.AimMode.STICK: "Stance: D-pad or Y   Element: RT   Tool: X   Dash: A   Aim: right stick",
-	GameInput.AimMode.TOUCH: "Pick a stance on the small buttons. Tap or drag ATTACK. TOOL always works.",
+	GameInput.AimMode.KEYS: "Stance 1-4 / Q E   Light J   Heavy K   AoE F   Tool R   Dash Space",
+	GameInput.AimMode.MOUSE: "Stance 1-4 / wheel   Light: left click   Heavy: right click   AoE: F   Tool: R",
+	GameInput.AimMode.STICK: "Stance: D-pad / LB RB   Light: X   Heavy: Y   AoE: B   Tool: LT   Dash: A",
+	GameInput.AimMode.TOUCH: "Stance: right-edge buttons. LIGHT / HEAVY: tap or drag to aim. TOOL works anywhere.",
 }
 
 
@@ -45,8 +45,13 @@ func _draw() -> void:
 	var status := ""
 	if combat:
 		var e: String = combat.stance
-		status = "%s ready" % Elements.NAMES[e] if combat.has_source() \
-			else "No %s close by: attacks fizzle" % Elements.NAMES[e].to_lower()
+		if e == Elements.EARTH:
+			status = "Earth works anywhere. Heavy: " + ("throws the boulder" if combat.boulder_near()
+				else "no boulder near, throws a small rock")
+		elif combat.has_source():
+			status = "%s ready (light attack only so far)" % Elements.NAMES[e]
+		else:
+			status = "No %s close by: attacks fizzle" % Elements.NAMES[e].to_lower()
 	_shadow_text(font, Vector2(8, 30), status, 9, Color.WHITE)
 	_shadow_text(font, Vector2(8, 41), HINTS[GameInput.aim_mode], 8, Color(1, 1, 1, 0.7))
 

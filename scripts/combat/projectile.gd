@@ -1,12 +1,15 @@
 class_name Projectile
 extends Node2D
-## An element attack flying forward: a thrown boulder, a ball of water or a
-## ball of fire. Moves in a straight line, hits the first target it touches,
-## and stops after its range. A thrown boulder lands and lies there again.
+## An element attack flying forward: a thrown boulder, a small thrown rock,
+## a ball of water or a ball of fire. Moves in a straight line, hits the
+## first target it touches, and stops after its range. A thrown boulder
+## lands and lies there again; a small rock crumbles.
 
 signal landed(position: Vector2)
 
 var element := Elements.WATER
+## The move this came from (e.g. "earth" for a boulder, "earth_pebble").
+var move := Elements.WATER
 var velocity := Vector2.ZERO
 var damage := 1.0
 var push := 0.0
@@ -23,11 +26,12 @@ var _t := 0.0
 var _rock: Sprite2D
 
 
-## Makes a projectile for `element` flying along `dir` from `pos`.
-static func create(elem: String, pos: Vector2, dir: Vector2) -> Projectile:
-	var s := Elements.stats(elem)
+## Makes a projectile for move `move_name` flying along `dir` from `pos`.
+static func create(move_name: String, pos: Vector2, dir: Vector2) -> Projectile:
+	var s := Elements.stats(move_name)
 	var p := Projectile.new()
-	p.element = elem
+	p.move = move_name
+	p.element = Elements.element_of(move_name)
 	p.position = pos
 	p.velocity = dir.normalized() * s["speed"]
 	p.damage = s["damage"]
@@ -36,9 +40,10 @@ static func create(elem: String, pos: Vector2, dir: Vector2) -> Projectile:
 	p.max_distance = s["range"]
 	p.color = s["color"]
 	p.z_index = 5
-	if elem == Elements.EARTH:
+	if p.element == Elements.EARTH:
 		p._rock = Sprite2D.new()
-		p._rock.texture = preload("res://art/rock.png")
+		p._rock.texture = preload("res://art/rock.png") if move_name == Elements.EARTH \
+			else preload("res://art/rock_small.png")
 		p.add_child(p._rock)
 	return p
 
@@ -53,16 +58,17 @@ func step(delta: float, targets: Array) -> void:
 	if done:
 		return
 	_t += delta
-	var move := velocity * delta
-	position += move
-	traveled += move.length()
+	var step_move := velocity * delta
+	position += step_move
+	traveled += step_move.length()
 	_trail.push_front(position)
 	if _trail.size() > 7:
 		_trail.pop_back()
 	if _rock:
 		# Thrown in an arc: up, then down to where it lands.
 		var k := clampf(traveled / max_distance, 0.0, 1.0)
-		_rock.position = Vector2(0, -sin(k * PI) * 14.0 - 6.0)
+		var arc := 14.0 if move == Elements.EARTH else 6.0
+		_rock.position = Vector2(0, -sin(k * PI) * arc - 6.0)
 		_rock.rotation += delta * 3.0 * signf(velocity.x + 0.01)
 	for t in targets:
 		if not is_instance_valid(t):
@@ -80,7 +86,7 @@ func step(delta: float, targets: Array) -> void:
 func _finish(hit_something: bool) -> void:
 	done = true
 	var land_at := position
-	if element == Elements.EARTH:
+	if move == Elements.EARTH:
 		# Rolls on a little past whatever it hit, and rests on dry land.
 		var back := -velocity.normalized()
 		if hit_something:
@@ -92,7 +98,7 @@ func _finish(hit_something: bool) -> void:
 		landed.emit(land_at)
 	if is_inside_tree():
 		Fx.burst(get_parent(), position, color, 9.0)
-		if element == Elements.EARTH:
+		if move == Elements.EARTH:
 			get_tree().call_group("camera", "add_trauma", 0.2)
 		queue_free()
 
@@ -101,7 +107,7 @@ func _draw() -> void:
 	if element == Elements.EARTH:
 		# Only a shadow on the ground under the flying rock.
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
-		draw_circle(Vector2.ZERO, 8.0, Color(0.12, 0.06, 0.2, 0.3))
+		draw_circle(Vector2.ZERO, 8.0 if move == Elements.EARTH else 4.0, Color(0.12, 0.06, 0.2, 0.3))
 		draw_set_transform(Vector2.ZERO)
 		return
 	for i in _trail.size():

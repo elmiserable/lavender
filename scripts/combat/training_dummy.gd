@@ -18,6 +18,8 @@ var _tilt := 0.0
 var _tilt_speed := 0.0
 var _shove := Vector2.ZERO
 var _flash := 0.0
+## Seconds left being stunned (shows little stars).
+var stunned_left := 0.0
 var sprite: Sprite2D
 
 
@@ -69,8 +71,21 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 	queue_redraw()
 
 
+## Stuns for `seconds` (the longest stun wins).
+func stun(seconds: float) -> void:
+	stunned_left = maxf(stunned_left, seconds)
+	queue_redraw()
+
+
+func is_stunned() -> bool:
+	return stunned_left > 0.0
+
+
 func _process(delta: float) -> void:
 	_since_hit += delta
+	if stunned_left > 0.0:
+		stunned_left = maxf(0.0, stunned_left - delta)
+		queue_redraw()
 	if _since_hit > heal_delay and health < max_health:
 		health = max_health
 		queue_redraw()
@@ -89,6 +104,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if stunned_left > 0.0:
+		# Little stars circling the head.
+		var t := Time.get_ticks_msec() / 1000.0
+		for i in 3:
+			var a := t * 5.0 + TAU * i / 3.0
+			var p := Vector2(cos(a) * 7.0, -27.0 + sin(a) * 2.5) + sprite.position
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.9, 0.45))
+			draw_rect(Rect2(p - Vector2(0, 2), Vector2(1, 1)) , Color(1.0, 0.95, 0.7))
 	if health >= max_health:
 		return
 	# Little health bar above the head.

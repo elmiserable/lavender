@@ -142,6 +142,100 @@ func test_tool_hit_works_anywhere_and_has_a_cooldown():
 	assert_true(combat.tool_hit())
 
 
+# --- Earth's three attacks ---
+
+func _earth_player() -> PlayerCombat:
+	var player := _player_with_combat()
+	player.position = Vector2(500, 500)
+	var combat: PlayerCombat = player.get_node("Combat")
+	combat.set_stance(Elements.EARTH)
+	combat.refresh_available()
+	combat.aim_dir = Vector2.RIGHT
+	return combat
+
+
+func test_earth_works_anywhere():
+	var combat := _earth_player()
+	assert_true(combat.has_source(), "no boulder needed for earth")
+	for slot in Elements.SLOTS:
+		combat.cooldown_left = 0.0
+		assert_true(combat.attack(slot), slot)
+
+
+func test_earth_moves_per_button():
+	assert_eq(Elements.move_for(Elements.EARTH, Elements.LIGHT), Elements.EARTH_SPIKE)
+	assert_eq(Elements.move_for(Elements.EARTH, Elements.AOE), Elements.EARTH_SLAM)
+	assert_eq(Elements.move_for(Elements.EARTH, Elements.HEAVY, true), Elements.EARTH, "boulder")
+	assert_eq(Elements.move_for(Elements.EARTH, Elements.HEAVY, false), Elements.EARTH_PEBBLE)
+	assert_eq(Elements.move_for(Elements.WATER, Elements.HEAVY), "", "water has no heavy yet")
+
+
+func test_spike_hits_only_the_spot_in_front():
+	var front: FakeTarget = autofree(FakeTarget.new())
+	front.position = Vector2(22, 0)
+	var far: FakeTarget = autofree(FakeTarget.new())
+	far.position = Vector2(60, 0)
+	var s := Elements.stats(Elements.EARTH_SPIKE)
+	assert_eq(EarthSpike.hit_at(Vector2(22, 0), Vector2.RIGHT, s, [front, far]), 1)
+	assert_eq(front.hits[0][2], Elements.EARTH)
+
+
+func test_slam_hits_all_around_and_stuns():
+	var combat := _earth_player()
+	var center := Vector2(500, 500)
+	var d1: TrainingDummy = autofree(TrainingDummy.new())
+	d1.position = center + Vector2(25, 0)
+	var d2: TrainingDummy = autofree(TrainingDummy.new())
+	d2.position = center + Vector2(-10, -20)
+	var d3: TrainingDummy = autofree(TrainingDummy.new())
+	d3.position = center + Vector2(120, 0)
+	for d in [d1, d2, d3]:
+		add_child(d)
+	var n := combat.slam_at(center, Elements.stats(Elements.EARTH_SLAM), [d1, d2, d3])
+	assert_eq(n, 2, "both near dummies, not the far one")
+	assert_true(d1.is_stunned() and d2.is_stunned())
+	assert_false(d3.is_stunned())
+	assert_lt(d1.health, d1.max_health)
+	d1._process(Elements.stats(Elements.EARTH_SLAM)["stun"] + 0.1)
+	assert_false(d1.is_stunned(), "the stun wears off")
+
+
+func test_heavy_throws_boulder_or_small_rock():
+	var combat := _earth_player()
+	assert_false(combat.boulder_near())
+	assert_eq(combat.move_for(Elements.HEAVY), Elements.EARTH_PEBBLE, "no boulder: small rock")
+	var b := Boulder.new()
+	b.position = combat.get_parent().position + Vector2(20, 0)
+	add_child_autofree(b)
+	combat.refresh_available()
+	assert_true(combat.boulder_near())
+	assert_eq(combat.move_for(Elements.HEAVY), Elements.EARTH, "boulder in reach: throw it")
+
+
+func test_heavy_bends_toward_the_enemy():
+	var combat := _earth_player()
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	d.position = combat.get_parent().position + Vector2(100, 40)  # ~20 degrees off
+	add_child(d)
+	combat.aim_dir = Vector2.RIGHT
+	combat.attack(Elements.HEAVY)
+	assert_almost_eq(combat.aim_dir.angle(), (d.hit_center() - combat.origin()).angle(), 0.01)
+
+
+func test_other_stances_have_no_heavy_or_aoe_yet():
+	var combat := _earth_player()
+	var fire: Campfire = autofree(Campfire.new())
+	fire.position = combat.get_parent().position + Vector2(20, 0)
+	add_child(fire)
+	combat.set_stance(Elements.FIRE)
+	watch_signals(combat)
+	assert_false(combat.attack(Elements.HEAVY))
+	combat.cooldown_left = 0.0
+	assert_false(combat.attack(Elements.AOE))
+	combat.cooldown_left = 0.0
+	assert_true(combat.attack(Elements.LIGHT))
+
+
 func test_stance_without_its_element_fizzles():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")
@@ -258,7 +352,7 @@ func test_world_finds_the_pond():
 # --- Controls ---
 
 func test_attack_and_aim_actions_exist():
-	for a in ["attack", "tool_hit", "aim_left", "aim_right", "aim_up", "aim_down",
+	for a in ["attack", "attack_heavy", "attack_aoe", "tool_hit", "aim_left", "aim_right", "aim_up", "aim_down",
 			"stance_next", "stance_prev", "stance_0", "stance_1", "stance_2", "stance_3"]:
 		assert_true(InputMap.has_action(a), a)
 
@@ -272,14 +366,22 @@ func test_touch_tap_and_drag_attack():
 	var c: Vector2 = tc.attack_center()
 	tc.touch_down(3, c)
 	tc.touch_up(3)
-	assert_true(GameInput.take_touch_attack(), "tap attacks")
+	assert_eq(GameInput.take_touch_attack(), "light", "tap attacks")
 	assert_eq(GameInput.touch_aim, Vector2.ZERO, "tap uses facing + assist")
 	tc.touch_down(4, c)
 	tc.touch_drag(4, c + Vector2(0, -40))
 	assert_almost_eq(GameInput.touch_aim.y, -1.0, 0.01, "dragging up aims up")
 	tc.touch_up(4)
-	assert_true(GameInput.take_touch_attack())
-	assert_false(GameInput.take_touch_attack(), "only once")
+	assert_eq(GameInput.take_touch_attack(), "light")
+	assert_eq(GameInput.take_touch_attack(), "", "only once")
+	tc.touch_down(7, tc.slot_center("heavy"))
+	tc.touch_drag(7, tc.slot_center("heavy") + Vector2(30, 0))
+	tc.touch_up(7)
+	assert_eq(GameInput.take_touch_attack(), "heavy")
+	assert_almost_eq(GameInput.touch_aim.x, 0.0, 0.01, "aim is cleared after letting go")
+	tc.touch_down(8, tc.slot_center("aoe"))
+	tc.touch_up(8)
+	assert_eq(GameInput.take_touch_attack(), "aoe")
 
 
 func test_touch_stance_and_tool_buttons():
@@ -291,7 +393,7 @@ func test_touch_stance_and_tool_buttons():
 	tc.touch_down(5, tc.stance_center(2))
 	tc.touch_up(5)
 	assert_eq(GameInput.take_touch_stance(), 2, "third button = fire")
-	assert_false(GameInput.take_touch_attack(), "picking a stance doesn't attack")
+	assert_eq(GameInput.take_touch_attack(), "", "picking a stance doesn't attack")
 	tc.touch_down(6, tc.tool_center())
 	tc.touch_up(6)
 	assert_true(GameInput.take_touch_tool())
@@ -302,7 +404,9 @@ func test_touch_buttons_dont_overlap():
 	add_child(tc)
 	tc.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	tc.size = Vector2(640, 360)
-	var circles := [[tc.attack_center(), Touch.ATTACK_RADIUS], [tc.tool_center(), Touch.TOOL_RADIUS],
+	var circles := [[tc.slot_center("light"), Touch.ATTACK_RADIUS],
+		[tc.slot_center("heavy"), Touch.SMALL_ATTACK_RADIUS],
+		[tc.slot_center("aoe"), Touch.SMALL_ATTACK_RADIUS], [tc.tool_center(), Touch.TOOL_RADIUS],
 		[tc.dash_center(), Touch.DASH_RADIUS]]
 	for i in 4:
 		circles.append([tc.stance_center(i), Touch.STANCE_RADIUS])

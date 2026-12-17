@@ -3,13 +3,15 @@ extends Node
 ## which device the player is aiming with.
 ##
 ## Keyboard + mouse: WASD or arrow keys to move, Space or Shift to dash,
-##   the mouse aims, left click (or J) uses the stance's element, right
-##   click (or K) is the tool hit. 1-4 pick a stance (earth, water, fire,
-##   air); Q / E or the mouse wheel step through them.
-## Gamepad: left stick to move, A / bottom button to dash, right stick aims,
-##   right trigger (or RB) uses the element, X / left face button is the
-##   tool hit. D-pad picks a stance (down earth, left water, right fire,
-##   up air); Y / top button steps to the next one.
+##   the mouse aims. Attacks: light = left click or J, heavy = right click
+##   or K, AoE = F or L (or middle click). Tool hit = R.
+##   1-4 pick a stance (earth, water, fire, air); Q / E or the mouse wheel
+##   step through them.
+## Gamepad: left stick to move, A / bottom button to dash, right stick aims.
+##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
+##   AoE = B / right face button. Tool hit = LT.
+##   D-pad picks a stance (down earth, left water, right fire, up air);
+##   LB / RB step through them.
 ## Touch: see touch_controls.gd. It presses the same actions and hands its
 ##   aim direction to this script.
 
@@ -37,7 +39,8 @@ const STICK := {
 var aim_mode := AimMode.KEYS
 ## Aim direction from the touch overlay while a finger drags the attack button.
 var touch_aim := Vector2.ZERO
-var _touch_attack_queued := false
+## Which attack the touch overlay asked for ("" = none waiting).
+var _touch_attack := ""
 var _touch_tool_queued := false
 ## Stance picked on the touch overlay (-1 = none waiting).
 var _touch_stance := -1
@@ -66,42 +69,53 @@ func _ready() -> void:
 	btn.button_index = JOY_BUTTON_A
 	InputMap.action_add_event("dash", btn)
 
+	# Light attack.
 	_ensure_action("attack", 0.4)
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	InputMap.action_add_event("attack", click)
-	var key_j := InputEventKey.new()
-	key_j.physical_keycode = KEY_J
-	InputMap.action_add_event("attack", key_j)
+	_add_mouse("attack", MOUSE_BUTTON_LEFT)
+	_add_key("attack", KEY_J)
+	_add_button("attack", JOY_BUTTON_X)
 	var trigger := InputEventJoypadMotion.new()
 	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
 	trigger.axis_value = 1.0
 	InputMap.action_add_event("attack", trigger)
-	_add_button("attack", JOY_BUTTON_RIGHT_SHOULDER)
-
-	_ensure_action("tool_hit")
-	_add_key("tool_hit", KEY_K)
-	_add_button("tool_hit", JOY_BUTTON_X)
-	var rclick := InputEventMouseButton.new()
-	rclick.button_index = MOUSE_BUTTON_RIGHT
-	InputMap.action_add_event("tool_hit", rclick)
+	# Heavy attack.
+	_ensure_action("attack_heavy")
+	_add_mouse("attack_heavy", MOUSE_BUTTON_RIGHT)
+	_add_key("attack_heavy", KEY_K)
+	_add_button("attack_heavy", JOY_BUTTON_Y)
+	# AoE attack.
+	_ensure_action("attack_aoe")
+	_add_mouse("attack_aoe", MOUSE_BUTTON_MIDDLE)
+	_add_key("attack_aoe", KEY_F)
+	_add_key("attack_aoe", KEY_L)
+	_add_button("attack_aoe", JOY_BUTTON_B)
+	# Tool hit.
+	_ensure_action("tool_hit", 0.4)
+	_add_key("tool_hit", KEY_R)
+	var ltrigger := InputEventJoypadMotion.new()
+	ltrigger.axis = JOY_AXIS_TRIGGER_LEFT
+	ltrigger.axis_value = 1.0
+	InputMap.action_add_event("tool_hit", ltrigger)
 
 	_ensure_action("stance_next")
 	_add_key("stance_next", KEY_E)
-	_add_button("stance_next", JOY_BUTTON_Y)
-	var wheel_down := InputEventMouseButton.new()
-	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	InputMap.action_add_event("stance_next", wheel_down)
+	_add_button("stance_next", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_mouse("stance_next", MOUSE_BUTTON_WHEEL_DOWN)
 	_ensure_action("stance_prev")
 	_add_key("stance_prev", KEY_Q)
-	var wheel_up := InputEventMouseButton.new()
-	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
-	InputMap.action_add_event("stance_prev", wheel_up)
+	_add_button("stance_prev", JOY_BUTTON_LEFT_SHOULDER)
+	_add_mouse("stance_prev", MOUSE_BUTTON_WHEEL_UP)
 	for i in STANCE_KEYS.size():
 		var action: String = "stance_%d" % i
 		_ensure_action(action)
 		_add_key(action, STANCE_KEYS[i])
 		_add_button(action, STANCE_PAD[i])
+
+
+func _add_mouse(action: String, button: MouseButton) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
 
 
 ## Stance order matches Elements.ORDER: earth, water, fire, air.
@@ -136,7 +150,7 @@ func update_aim_mode(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		aim_mode = AimMode.TOUCH
 	elif event is InputEventMouseMotion or (event is InputEventMouseButton
-			and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]):
+			and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]):
 		if aim_mode != AimMode.TOUCH or event is InputEventMouseButton:
 			aim_mode = AimMode.MOUSE
 	elif event is InputEventJoypadMotion:
@@ -152,17 +166,18 @@ func stick_aim() -> Vector2:
 	return v
 
 
-## Called by the touch overlay when a finger lets go of the attack button.
-func queue_touch_attack(direction: Vector2) -> void:
+## Called by the touch overlay when a finger lets go of an attack button.
+## slot: "light", "aoe" or "heavy".
+func queue_touch_attack(direction: Vector2, slot := "light") -> void:
 	touch_aim = direction
-	_touch_attack_queued = true
+	_touch_attack = slot
 
 
-## True once after the touch overlay asked for an attack.
-func take_touch_attack() -> bool:
-	var queued := _touch_attack_queued
-	_touch_attack_queued = false
-	return queued
+## The attack the touch overlay asked for, once ("" if none).
+func take_touch_attack() -> String:
+	var slot := _touch_attack
+	_touch_attack = ""
+	return slot
 
 
 ## Called by the touch overlay's TOOL button.

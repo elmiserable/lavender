@@ -1,12 +1,15 @@
 extends Control
 ## On-screen controls for phones and tablets:
-##   left half  - a joystick wherever your thumb lands (move)
-##   big button - ATTACK with your stance's element, bottom right. Tap to
-##                attack the way you face (light aim assist picks a nearby
-##                target), or drag your thumb out of it to aim and let go to
-##                attack that way. Dim when the element isn't close by.
-##   four small buttons in an arc around it - pick a stance
-##                (earth, water, fire, air)
+##   left half - a joystick wherever your thumb lands (move)
+##   bottom right, the stance's three attacks:
+##     big LIGHT button - tap to attack the way you face (light aim assist
+##                picks a nearby target), or drag your thumb out of it to
+##                aim and let go to attack that way
+##     HEAVY - same, tap or drag to aim
+##     AOE - tap (it hits all around you)
+##     The buttons dim when the stance's element isn't close by.
+##   a column of four small buttons on the right edge - pick a stance
+##                (earth at the bottom, then water, fire, air)
 ##   TOOL - the weak tool hit, works anywhere
 ##   DASH - dash
 ## They press the same actions as the keyboard/gamepad, so the player code
@@ -15,21 +18,23 @@ extends Control
 
 const STICK_RADIUS := 48.0
 const KNOB_RADIUS := 20.0
-const ATTACK_RADIUS := 36.0
+const ATTACK_RADIUS := 34.0
+const SMALL_ATTACK_RADIUS := 22.0
 const DASH_RADIUS := 22.0
 const TOOL_RADIUS := 20.0
 const STANCE_RADIUS := 15.0
-const STANCE_ARC := 68.0
-const STANCE_ANGLES := [190.0, 220.0, 250.0, 280.0]
 ## Drags shorter than this count as a tap.
 const AIM_DEADZONE := 10.0
 const AIM_RADIUS := 56.0
+const SLOT_LABELS := {"light": "LIGHT", "aoe": "AOE", "heavy": "HEAVY"}
 
 var _stick_finger := -1
 var _stick_center := Vector2.ZERO
 var _stick_offset := Vector2.ZERO
 var _dash_finger := -1
+## The finger on an attack button, which button, and how far it dragged.
 var _attack_finger := -1
+var _attack_slot := ""
 var _attack_offset := Vector2.ZERO
 var _tool_finger := -1
 
@@ -46,21 +51,36 @@ static func should_show() -> bool:
 		or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
-func attack_center() -> Vector2:
+## Centre of an attack button: "light", "aoe" or "heavy".
+func slot_center(slot: String) -> Vector2:
+	match slot:
+		"heavy":
+			return Vector2(size.x - 136.0, size.y - 50.0)
+		"aoe":
+			return Vector2(size.x - 60.0, size.y - 140.0)
 	return Vector2(size.x - 64.0, size.y - 64.0)
 
 
+func slot_radius(slot: String) -> float:
+	return ATTACK_RADIUS if slot == "light" else SMALL_ATTACK_RADIUS
+
+
+## Kept for older callers: the big (light) attack button.
+func attack_center() -> Vector2:
+	return slot_center("light")
+
+
 func dash_center() -> Vector2:
-	return Vector2(size.x - 152.0, size.y - 34.0)
+	return Vector2(size.x - 190.0, size.y - 36.0)
 
 
 func tool_center() -> Vector2:
-	return Vector2(size.x - 172.0, size.y - 92.0)
+	return Vector2(size.x - 200.0, size.y - 100.0)
 
 
-## Centre of stance button i (order of Elements.ORDER).
+## Centre of stance button i (order of Elements.ORDER), bottom to top.
 func stance_center(i: int) -> Vector2:
-	return attack_center() + Vector2.from_angle(deg_to_rad(STANCE_ANGLES[i])) * STANCE_ARC
+	return Vector2(size.x - 22.0, size.y - 182.0 - i * 34.0)
 
 
 func _process(_delta: float) -> void:
@@ -86,11 +106,16 @@ func touch_down(index: int, pos: Vector2) -> void:
 			GameInput.queue_touch_stance(i)
 			queue_redraw()
 			return
-	if pos.distance_to(attack_center()) < ATTACK_RADIUS * 1.2 and _attack_finger == -1:
-		_attack_finger = index
-		_attack_offset = Vector2.ZERO
-		GameInput.touch_aim = Vector2.ZERO
-	elif pos.distance_to(tool_center()) < TOOL_RADIUS * 1.4:
+	if _attack_finger == -1:
+		for slot in ["light", "heavy", "aoe"]:
+			if pos.distance_to(slot_center(slot)) < slot_radius(slot) * 1.25:
+				_attack_finger = index
+				_attack_slot = slot
+				_attack_offset = Vector2.ZERO
+				GameInput.touch_aim = Vector2.ZERO
+				queue_redraw()
+				return
+	if pos.distance_to(tool_center()) < TOOL_RADIUS * 1.4:
 		_tool_finger = index
 		GameInput.queue_touch_tool()
 	elif pos.distance_to(dash_center()) < DASH_RADIUS * 1.4:
@@ -108,7 +133,9 @@ func touch_drag(index: int, pos: Vector2) -> void:
 		_stick_offset = (pos - _stick_center).limit_length(STICK_RADIUS)
 		_apply_stick()
 	elif index == _attack_finger:
-		_attack_offset = (pos - attack_center()).limit_length(AIM_RADIUS)
+		if _attack_slot == "aoe":
+			return  # hits all around you, nothing to aim
+		_attack_offset = (pos - slot_center(_attack_slot)).limit_length(AIM_RADIUS)
 		GameInput.touch_aim = _attack_offset.normalized() \
 			if _attack_offset.length() > AIM_DEADZONE else Vector2.ZERO
 	queue_redraw()
@@ -128,7 +155,7 @@ func touch_up(index: int) -> void:
 		_attack_finger = -1
 		var dir := _attack_offset.normalized() if _attack_offset.length() > AIM_DEADZONE \
 			else Vector2.ZERO
-		GameInput.queue_touch_attack(dir)
+		GameInput.queue_touch_attack(dir, _attack_slot)
 		GameInput.touch_aim = Vector2.ZERO
 		_attack_offset = Vector2.ZERO
 	queue_redraw()
@@ -171,23 +198,23 @@ func _draw() -> void:
 	var stance: String = combat.stance if combat else Elements.EARTH
 	var ready: bool = combat.has_source() if combat else false
 
-	# Attack button in the stance's colour; dim when its element isn't near.
+	# Attack buttons in the stance's colour; dim when they wouldn't work.
 	var ec: Color = Elements.stats(stance)["color"]
-	var ac := attack_center()
-	var held := _attack_finger != -1
-	var fill := (0.55 if held else 0.4) if ready else 0.12
-	draw_circle(ac, ATTACK_RADIUS, Color(ec, fill))
-	draw_arc(ac, ATTACK_RADIUS, 0, TAU, 32, Color(ec, 0.85 if ready else 0.35), 2.0)
-	if held and _attack_offset.length() > AIM_DEADZONE:
-		draw_arc(ac, AIM_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.2), 1.5)
-		draw_line(ac, ac + _attack_offset, Color(1, 1, 1, 0.6), 2.0)
-		draw_circle(ac + _attack_offset, 10.0, Color(1, 1, 1, 0.5))
-	var label: String = Elements.NAMES[stance].to_upper()
-	draw_string(font, ac + Vector2(-30, 4 if ready else 0), label, HORIZONTAL_ALIGNMENT_CENTER, 60, 13,
-		Color(1, 1, 1, 1.0 if ready else 0.5))
-	if not ready:
-		draw_string(font, ac + Vector2(-30, 13), "not near", HORIZONTAL_ALIGNMENT_CENTER, 60, 8,
-			Color(1, 1, 1, 0.5))
+	for slot in ["light", "heavy", "aoe"]:
+		var has_move: bool = combat != null and combat.move_for(slot) != ""
+		var on: bool = ready and has_move
+		var ac := slot_center(slot)
+		var rad := slot_radius(slot)
+		var held: bool = _attack_finger != -1 and _attack_slot == slot
+		draw_circle(ac, rad, Color(ec, (0.55 if held else 0.4) if on else 0.12))
+		draw_arc(ac, rad, 0, TAU, 32, Color(ec, 0.85 if on else 0.3), 2.0)
+		if held and _attack_offset.length() > AIM_DEADZONE:
+			draw_arc(ac, AIM_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.2), 1.5)
+			draw_line(ac, ac + _attack_offset, Color(1, 1, 1, 0.6), 2.0)
+			draw_circle(ac + _attack_offset, 10.0, Color(1, 1, 1, 0.5))
+		var fs := 12 if slot == "light" else 9
+		draw_string(font, ac + Vector2(-30, 4), SLOT_LABELS[slot], HORIZONTAL_ALIGNMENT_CENTER, 60, fs,
+			Color(1, 1, 1, 1.0 if on else 0.45))
 
 	# Stance buttons.
 	for i in Elements.ORDER.size():

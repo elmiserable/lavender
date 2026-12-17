@@ -3,9 +3,14 @@ extends RefCounted
 ## The four elements and the plain tool hit, with their numbers in one place,
 ## and the rule for which one you can use right now.
 ##
-## Stances: you switch between the four elements. Attacking in a stance
-## only works near that element's source; otherwise it fizzles with no
-## effect. The tool hit is its own button and always works.
+## Stances: you switch between the four elements. Each stance has three
+## attack buttons: light, AoE and heavy (see MOVES).
+## Earth works anywhere on the ground: the spike and the slam come out of
+## the ground under you, and the heavy throw uses a nearby boulder or, if
+## there is none, a small rock pulled from beside you.
+## Water, fire and air only work near their source; otherwise the attack
+## fizzles with no effect. They only have their light attack so far.
+## The tool hit is its own button and always works.
 ## Sources:
 ##   Earth - a boulder lying nearby (it gets thrown)
 ##   Water - a body of water nearby
@@ -15,13 +20,24 @@ extends RefCounted
 ## All numbers are first guesses to be tuned by playing.
 
 const TOOL := "tool"
+## Earth's moves (they're attacks, not elements, but share the STATS table).
+const EARTH_SPIKE := "earth_spike"
+const EARTH_SLAM := "earth_slam"
+const EARTH_PEBBLE := "earth_pebble"
+
+const LIGHT := "light"
+const AOE := "aoe"
+const HEAVY := "heavy"
+const SLOTS := [LIGHT, AOE, HEAVY]
 const EARTH := "earth"
 const WATER := "water"
 const FIRE := "fire"
 const AIR := "air"
 
 ## kind: "swing" = short arc right in front of you, "bolt" = flies forward,
-##       "gust" = wide cone push.
+##       "gust" = wide cone push, "spike" = rises from the ground at `range`
+##       in front of you, "slam" = ring all around you.
+## element: which element a move belongs to (for colours and hit effects).
 ## reach: how close the source must be (world pixels, 16 = one tile).
 const STATS := {
 	TOOL: {"kind": "swing", "damage": 1.0, "range": 24.0, "arc": 110.0,
@@ -32,6 +48,12 @@ const STATS := {
 		"push": 170.0, "cooldown": 0.35, "reach": 40.0, "color": Color(0.45, 0.75, 1.0)},
 	FIRE: {"kind": "bolt", "damage": 4.0, "speed": 200.0, "range": 125.0, "radius": 5.0,
 		"push": 30.0, "cooldown": 0.45, "reach": 48.0, "color": Color(1.0, 0.6, 0.2)},
+	EARTH_SPIKE: {"kind": "spike", "element": EARTH, "damage": 3.0, "range": 22.0,
+		"radius": 9.0, "push": 60.0, "cooldown": 0.4, "color": Color(0.62, 0.55, 0.5)},
+	EARTH_SLAM: {"kind": "slam", "element": EARTH, "damage": 2.0, "range": 40.0,
+		"push": 110.0, "stun": 1.5, "cooldown": 1.6, "color": Color(0.72, 0.6, 0.45)},
+	EARTH_PEBBLE: {"kind": "bolt", "element": EARTH, "damage": 3.0, "speed": 240.0,
+		"range": 120.0, "radius": 4.0, "push": 70.0, "cooldown": 0.6, "color": Color(0.62, 0.55, 0.5)},
 	AIR: {"kind": "gust", "damage": 1.0, "range": 72.0, "arc": 70.0,
 		"push": 280.0, "cooldown": 0.5, "reach": 0.0, "color": Color(0.85, 0.95, 1.0)},
 }
@@ -39,8 +61,32 @@ const STATS := {
 const NAMES := {TOOL: "Tool", EARTH: "Earth", WATER: "Water", FIRE: "Fire", AIR: "Air"}
 
 
-static func stats(element: String) -> Dictionary:
-	return STATS[element]
+static func stats(move: String) -> Dictionary:
+	return STATS[move]
+
+
+## Which element a move belongs to ("earth_slam" -> "earth").
+static func element_of(move: String) -> String:
+	return STATS[move].get("element", move)
+
+
+## The move a stance's attack button uses, or "" if that stance has no
+## such attack yet. Earth's heavy needs to know if a boulder is in reach.
+static func move_for(stance: String, slot: String, boulder_near := false) -> String:
+	if stance == EARTH:
+		match slot:
+			LIGHT:
+				return EARTH_SPIKE
+			AOE:
+				return EARTH_SLAM
+			HEAVY:
+				return EARTH if boulder_near else EARTH_PEBBLE
+	return stance if slot == LIGHT else ""
+
+
+## True if a stance only works near its source (earth works anywhere).
+static func needs_source(stance: String) -> bool:
+	return stance != EARTH
 
 
 const ORDER := [EARTH, WATER, FIRE, AIR]

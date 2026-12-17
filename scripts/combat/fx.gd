@@ -4,7 +4,7 @@ extends Node2D
 ## air, the line showing power being pulled from a source, impact bursts
 ## floating damage numbers, and the fizzle when an element isn't near. Each one fades out and removes itself.
 
-enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE }
+enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE }
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -59,6 +59,13 @@ static func burst(parent: Node, pos: Vector2, c: Color, size := 8.0) -> Fx:
 	return f
 
 
+static func shockwave(parent: Node, pos: Vector2, r: float, c: Color) -> Fx:
+	var f := spawn(parent, Kind.SHOCKWAVE, pos, c, 0.4)
+	f.reach = r
+	f.z_index = 1
+	return f
+
+
 static func number(parent: Node, pos: Vector2, value: float, c: Color) -> Fx:
 	var f := spawn(parent, Kind.NUMBER, pos, c, 0.7)
 	f.text = str(int(round(value)))
@@ -101,6 +108,16 @@ func _draw() -> void:
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0 + _seed)
 				draw_circle(d * reach * p, 2.0 * (1.0 - p) + 0.5, c)
+		Kind.SHOCKWAVE:
+			# A flattened ring of dust racing outward along the ground.
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.55))
+			var r := reach * (0.2 + 0.8 * sqrt(p))
+			draw_arc(Vector2.ZERO, r, 0, TAU, 32, c, 3.0 * (1.0 - p) + 1.0)
+			draw_arc(Vector2.ZERO, r * 0.75, 0, TAU, 28, Color(c, c.a * 0.4), 2.0)
+			for i in 10:
+				var d := Vector2.from_angle(TAU * i / 10.0 + _seed)
+				draw_circle(d * r, 2.5 * (1.0 - p) + 0.5, Color(c.darkened(0.2), c.a))
+			draw_set_transform(Vector2.ZERO)
 		Kind.FIZZLE:
 			# A few dull sparks that drop and fade: nothing happened.
 			for i in 4:
