@@ -15,23 +15,28 @@ and GDScript.
 - Depth effects: objects sort by height on screen, soft shadows, trees that
   turn see-through when you walk behind them, wind sway, drifting cloud shadows.
 - A player who walks in 8 directions and can **dash** (short burst of speed with a cooldown).
-- **Combat prototype** (element idea): your attack uses whichever element
-  has a source in reach, otherwise a weak tool hit.
+- **Combat prototype** (element idea): four stances, earth, water, fire
+  and air, that you switch between. Attacking in a stance only works when
+  that element's source is close by; otherwise it fizzles and does nothing.
+  The weak tool hit is a separate button and always works.
   - Earth: stand by a boulder and attack to throw it. It lies where it lands
     and can be thrown again. (Big rocks around the farm are boulders too.)
   - Water: stand by water. Fire: stand by a fire. Air: only inside wind.
   - A combat test area south-west of the start: three training dummies,
     a small pond, a campfire, boulders and a patch of wind.
-  - The top-left corner shows which element your attack would use.
+  - The top-left corner shows the four stances (current one outlined, a lit
+    dot when that element is close by).
 - Controls (all three work at once, the game follows whatever you touch last):
   - Keyboard + mouse: WASD / arrows to move, mouse to aim, left click (or J)
-    to attack, Space to dash.
+    for the element, right click (or K) for the tool hit, 1-4 to pick a
+    stance (Q / E or the mouse wheel to step through), Space to dash.
   - Controller: left stick to move, right stick to aim (light aim assist),
-    right trigger / X / RB to attack, A to dash.
-  - Touch: left half of the screen is a joystick; the big ATTACK button
-    (bottom right, labelled with the element in reach): tap it to attack
-    the way you face with light aim assist, or drag from it to aim and let
-    go to attack; DASH button next to it.
+    right trigger / RB for the element, X for the tool hit, D-pad to pick a
+    stance (down earth, left water, right fire, up air), Y to step to the
+    next one, A to dash.
+  - Touch: left half of the screen is a joystick. Bottom right: the big
+    ATTACK button (tap = the way you face with light aim assist, drag out of
+    it to aim and let go), four small stance buttons around it, TOOL and DASH.
 - Automatic tests (GUT) that run without a screen.
 - Builds for Windows (.exe) and the web (plays in a phone browser).
 

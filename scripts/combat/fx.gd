@@ -2,9 +2,9 @@ class_name Fx
 extends Node2D
 ## Short-lived combat visuals drawn in code: the tool swing, the gust of
 ## air, the line showing power being pulled from a source, impact bursts
-## and floating damage numbers. Each one fades out and removes itself.
+## floating damage numbers, and the fizzle when an element isn't near. Each one fades out and removes itself.
 
-enum Kind { SWING, GUST, PULL, BURST, NUMBER }
+enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE }
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -101,6 +101,11 @@ func _draw() -> void:
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0 + _seed)
 				draw_circle(d * reach * p, 2.0 * (1.0 - p) + 0.5, c)
+		Kind.FIZZLE:
+			# A few dull sparks that drop and fade: nothing happened.
+			for i in 4:
+				var d := Vector2.from_angle(_seed + i * 1.7) * (3.0 + p * 5.0)
+				draw_circle(d + Vector2(0, p * 6.0), 1.2, Color(c.lerp(Color(0.5, 0.5, 0.55), 0.6), c.a * 0.8))
 		Kind.NUMBER:
 			var font := ThemeDB.fallback_font
 			var y := -14.0 * p - 4.0

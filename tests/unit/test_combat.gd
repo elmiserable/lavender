@@ -40,38 +40,45 @@ func _water_at_100(p: Vector2, r: float) -> Vector2:
 	return w if p.distance_to(w) <= r else Vector2.INF
 
 
-# --- Which element is available ---
+# --- Where each element can be used ---
 
-func test_no_source_means_tool_hit():
-	var got := Elements.pick(Vector2.ZERO, [], [], [], _no_water)
-	assert_eq(got["element"], Elements.TOOL)
+func _found(e: String, pos: Vector2, boulders := [], fires := [], winds := [], water := Callable()) -> bool:
+	if not water.is_valid():
+		water = _no_water
+	return Elements.find_source(e, pos, boulders, fires, winds, water)["found"]
 
 
-func test_boulder_nearby_gives_earth_but_not_far_away():
+func test_nothing_nearby_means_no_element():
+	for e in Elements.ORDER:
+		assert_false(_found(e, Vector2.ZERO), e)
+
+
+func test_earth_needs_a_boulder_nearby():
 	var b := _node_at(Vector2(30, 0))
-	assert_eq(Elements.pick(Vector2.ZERO, [b], [], [], _no_water)["element"], Elements.EARTH)
+	assert_true(_found(Elements.EARTH, Vector2.ZERO, [b]))
+	assert_false(_found(Elements.FIRE, Vector2.ZERO, [b]), "a boulder is no fire")
 	b.position = Vector2(200, 0)
-	assert_eq(Elements.pick(Vector2.ZERO, [b], [], [], _no_water)["element"], Elements.TOOL)
+	assert_false(_found(Elements.EARTH, Vector2.ZERO, [b]))
 
 
 func test_fire_and_water_need_to_be_close():
 	var f := _node_at(Vector2(40, 0))
-	assert_eq(Elements.pick(Vector2.ZERO, [], [f], [], _no_water)["element"], Elements.FIRE)
-	assert_eq(Elements.pick(Vector2(80, 0), [], [], [], _water_at_100)["element"], Elements.WATER)
-	assert_eq(Elements.pick(Vector2(0, 0), [], [], [], _water_at_100)["element"], Elements.TOOL)
+	assert_true(_found(Elements.FIRE, Vector2.ZERO, [], [f]))
+	assert_true(_found(Elements.WATER, Vector2(80, 0), [], [], [], _water_at_100))
+	assert_false(_found(Elements.WATER, Vector2.ZERO, [], [], [], _water_at_100))
 
 
 func test_air_only_inside_wind():
 	var wind := FakeWind.new()
-	assert_eq(Elements.pick(Vector2(10, 10), [], [], [wind], _no_water)["element"], Elements.AIR)
-	assert_eq(Elements.pick(Vector2(80, 80), [], [], [wind], _no_water)["element"], Elements.TOOL)
+	assert_true(_found(Elements.AIR, Vector2(10, 10), [], [], [wind]))
+	assert_false(_found(Elements.AIR, Vector2(80, 80), [], [], [wind]))
 
 
-func test_closest_source_wins():
-	var b := _node_at(Vector2(30, 0))
-	var f := _node_at(Vector2(-10, 0))
-	assert_eq(Elements.pick(Vector2.ZERO, [b], [f], [], _no_water)["element"], Elements.FIRE)
-	assert_eq(Elements.pick(Vector2(25, 0), [b], [f], [], _no_water)["element"], Elements.EARTH)
+func test_closest_boulder_is_used():
+	var far := _node_at(Vector2(40, 0))
+	var near := _node_at(Vector2(-10, 0))
+	var got := Elements.find_source(Elements.EARTH, Vector2.ZERO, [far, near], [], [], _no_water)
+	assert_eq(got["source"], near)
 
 
 func test_elements_hit_harder_than_the_tool():
@@ -125,14 +132,52 @@ func test_tool_hit_only_hits_in_front():
 	assert_eq(front.hits[0][2], Elements.TOOL)
 
 
-func test_attack_has_a_cooldown():
+func test_tool_hit_works_anywhere_and_has_a_cooldown():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")
 	combat.aim_dir = Vector2.RIGHT
-	assert_true(combat.attack())
-	assert_false(combat.attack(), "too soon")
+	assert_true(combat.tool_hit())
+	assert_false(combat.tool_hit(), "too soon")
 	combat.cooldown_left = 0.0
+	assert_true(combat.tool_hit())
+
+
+func test_stance_without_its_element_fizzles():
+	var player := _player_with_combat()
+	var combat: PlayerCombat = player.get_node("Combat")
+	combat.set_stance(Elements.FIRE)
+	combat.refresh_available()
+	watch_signals(combat)
+	assert_false(combat.attack(), "no fire nearby, no effect")
+	assert_signal_emitted(combat, "fizzled")
+	assert_signal_not_emitted(combat, "attacked")
+
+
+func test_stance_works_with_its_element_but_not_another():
+	var player := _player_with_combat()
+	var combat: PlayerCombat = player.get_node("Combat")
+	var fire: Campfire = autofree(Campfire.new())
+	fire.position = player.position + Vector2(20, 0)
+	add_child(fire)
+	combat.set_stance(Elements.WATER)
+	combat.refresh_available()
+	assert_false(combat.has_source(), "a fire doesn't help the water stance")
+	assert_true(combat.in_reach[Elements.FIRE], "but the fire is noticed")
+	combat.set_stance(Elements.FIRE)
+	assert_true(combat.has_source())
 	assert_true(combat.attack())
+
+
+func test_switching_stances():
+	var player := _player_with_combat()
+	var combat: PlayerCombat = player.get_node("Combat")
+	combat.set_stance(Elements.EARTH)
+	combat.cycle_stance(1)
+	assert_eq(combat.stance, Elements.WATER)
+	combat.cycle_stance(-2)
+	assert_eq(combat.stance, Elements.AIR, "wraps around")
+	combat.set_stance(Elements.TOOL)
+	assert_eq(combat.stance, Elements.AIR, "the tool is not a stance")
 
 
 func test_projectile_hits_target_in_its_path():
@@ -213,7 +258,8 @@ func test_world_finds_the_pond():
 # --- Controls ---
 
 func test_attack_and_aim_actions_exist():
-	for a in ["attack", "aim_left", "aim_right", "aim_up", "aim_down"]:
+	for a in ["attack", "tool_hit", "aim_left", "aim_right", "aim_up", "aim_down",
+			"stance_next", "stance_prev", "stance_0", "stance_1", "stance_2", "stance_3"]:
 		assert_true(InputMap.has_action(a), a)
 
 
@@ -234,6 +280,38 @@ func test_touch_tap_and_drag_attack():
 	tc.touch_up(4)
 	assert_true(GameInput.take_touch_attack())
 	assert_false(GameInput.take_touch_attack(), "only once")
+
+
+func test_touch_stance_and_tool_buttons():
+	var tc: Control = autofree(Touch.new())
+	add_child(tc)
+	tc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tc.size = Vector2(640, 360)
+	tc.visible = true
+	tc.touch_down(5, tc.stance_center(2))
+	tc.touch_up(5)
+	assert_eq(GameInput.take_touch_stance(), 2, "third button = fire")
+	assert_false(GameInput.take_touch_attack(), "picking a stance doesn't attack")
+	tc.touch_down(6, tc.tool_center())
+	tc.touch_up(6)
+	assert_true(GameInput.take_touch_tool())
+
+
+func test_touch_buttons_dont_overlap():
+	var tc: Control = autofree(Touch.new())
+	add_child(tc)
+	tc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tc.size = Vector2(640, 360)
+	var circles := [[tc.attack_center(), Touch.ATTACK_RADIUS], [tc.tool_center(), Touch.TOOL_RADIUS],
+		[tc.dash_center(), Touch.DASH_RADIUS]]
+	for i in 4:
+		circles.append([tc.stance_center(i), Touch.STANCE_RADIUS])
+	for i in circles.size():
+		var a = circles[i]
+		assert_true(Rect2(Vector2.ZERO, tc.size).grow(-2).has_point(a[0]), "button %d on screen" % i)
+		for j in range(i + 1, circles.size()):
+			var b = circles[j]
+			assert_gt(a[0].distance_to(b[0]), a[1] + b[1] + 2.0, "buttons %d and %d apart" % [i, j])
 
 
 func test_aim_mode_follows_last_device():

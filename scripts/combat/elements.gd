@@ -3,15 +3,14 @@ extends RefCounted
 ## The four elements and the plain tool hit, with their numbers in one place,
 ## and the rule for which one you can use right now.
 ##
-## Rule: an element only works near its source.
+## Stances: you switch between the four elements. Attacking in a stance
+## only works near that element's source; otherwise it fizzles with no
+## effect. The tool hit is its own button and always works.
+## Sources:
 ##   Earth - a boulder lying nearby (it gets thrown)
 ##   Water - a body of water nearby
 ##   Fire  - a fire nearby
 ##   Air   - only while standing in wind
-## With no source nearby you get the weak tool hit.
-## If several sources are in reach, the closest one wins (wind counts as
-## being as far away as its reach, so a boulder, pond or fire right next to
-## you takes priority over the wind you're standing in).
 ##
 ## All numbers are first guesses to be tuned by playing.
 
@@ -44,37 +43,35 @@ static func stats(element: String) -> Dictionary:
 	return STATS[element]
 
 
-## Decides which element the player can use at `pos`.
+const ORDER := [EARTH, WATER, FIRE, AIR]
+
+
+## Looks for the source of one element near `pos`.
 ##   boulders, fires: arrays of Node2D (only those still lying around)
 ##   winds: array of WindZone-like objects with contains(pos)
 ##   nearest_water: Callable(pos, reach) -> Vector2 (Vector2.INF if none)
-## Returns {"element": String, "source": Node2D or null, "point": Vector2}
+## Returns {"found": bool, "source": Node2D or null, "point": Vector2}
 ## where point is where the power is drawn from (for the visual).
-static func pick(pos: Vector2, boulders: Array, fires: Array, winds: Array,
-		nearest_water: Callable) -> Dictionary:
-	var best := {"element": TOOL, "source": null, "point": pos}
-	var best_dist := INF
-
-	for b in boulders:
-		var d := pos.distance_to(b.global_position)
-		if d <= STATS[EARTH]["reach"] and d < best_dist:
-			best_dist = d
-			best = {"element": EARTH, "source": b, "point": b.global_position}
-	for f in fires:
-		var d := pos.distance_to(f.global_position)
-		if d <= STATS[FIRE]["reach"] and d < best_dist:
-			best_dist = d
-			best = {"element": FIRE, "source": f, "point": f.global_position}
-	if nearest_water.is_valid():
-		var w: Vector2 = nearest_water.call(pos, STATS[WATER]["reach"])
-		if w != Vector2.INF:
-			var d := pos.distance_to(w)
-			if d < best_dist:
-				best_dist = d
-				best = {"element": WATER, "source": null, "point": w}
-	if best["element"] == TOOL:
-		for z in winds:
-			if z.contains(pos):
-				best = {"element": AIR, "source": z, "point": pos}
-				break
-	return best
+static func find_source(element: String, pos: Vector2, boulders: Array, fires: Array,
+		winds: Array, nearest_water: Callable) -> Dictionary:
+	var none := {"found": false, "source": null, "point": pos}
+	match element:
+		EARTH, FIRE:
+			var best := none
+			var best_d: float = STATS[element]["reach"]
+			for n in (boulders if element == EARTH else fires):
+				var d := pos.distance_to(n.global_position)
+				if d <= best_d:
+					best_d = d
+					best = {"found": true, "source": n, "point": n.global_position}
+			return best
+		WATER:
+			if nearest_water.is_valid():
+				var w: Vector2 = nearest_water.call(pos, STATS[WATER]["reach"])
+				if w != Vector2.INF:
+					return {"found": true, "source": null, "point": w}
+		AIR:
+			for z in winds:
+				if z.contains(pos):
+					return {"found": true, "source": z, "point": pos}
+	return none

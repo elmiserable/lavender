@@ -2,9 +2,11 @@ class_name PlayerCombat
 extends Node2D
 ## The player's attacks. Lives as a child of the player.
 ##
-## Every frame it checks which element is in reach (see Elements.pick) and
-## where you're aiming. Pressing attack then uses that element, or the weak
-## tool hit when no source is near. Also draws the aim marker.
+## Stances: you are always in one of the four element stances (earth,
+## water, fire, air) and switch between them. The attack button uses the
+## stance's element, but only if its source is close by (see
+## Elements.find_source); otherwise it fizzles and does nothing. The tool
+## hit is a separate button that always works.
 ##
 ## Aiming:
 ##   mouse      - toward the mouse pointer, no assist
@@ -15,16 +17,22 @@ extends Node2D
 ##   keys only  - the way you're facing, with light aim assist
 
 signal attacked(element: String, direction: Vector2)
+signal stance_changed(element: String)
+signal fizzled(element: String)
 
 ## How far above the feet attacks start (roughly the hands).
 const BODY_OFFSET := Vector2(0, -8)
 const ASSIST_STICK := 15.0
 const ASSIST_TOUCH := 22.0
 const ASSIST_RANGE := 160.0
+const FIZZLE_COOLDOWN := 0.25
 
 var aim_dir := Vector2.DOWN
-## What attack would do right now: {"element", "source", "point"}.
-var available := {"element": Elements.TOOL, "source": null, "point": Vector2.ZERO}
+var stance := Elements.EARTH
+## Source of the current stance's element: {"found", "source", "point"}.
+var available := {"found": false, "source": null, "point": Vector2.ZERO}
+## Which of the four elements have a source in reach right now.
+var in_reach := {}
 var cooldown_left := 0.0
 
 var _highlighted: Node2D
@@ -37,27 +45,65 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	cooldown_left = maxf(0.0, cooldown_left - delta)
+	_read_stance_input()
 	refresh_available()
 	aim_dir = compute_aim()
 	var wants := Input.is_action_just_pressed("attack")
+	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
 	if GameInput.take_touch_attack():
 		wants = true
 		if GameInput.touch_aim != Vector2.ZERO:
 			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
 	if wants:
 		attack()
+	elif wants_tool:
+		tool_hit()
 	queue_redraw()
+
+
+func _read_stance_input() -> void:
+	for i in Elements.ORDER.size():
+		if Input.is_action_just_pressed("stance_%d" % i):
+			set_stance(Elements.ORDER[i])
+	if Input.is_action_just_pressed("stance_next"):
+		cycle_stance(1)
+	if Input.is_action_just_pressed("stance_prev"):
+		cycle_stance(-1)
+	var touched := GameInput.take_touch_stance()
+	if touched >= 0:
+		set_stance(Elements.ORDER[touched])
+
+
+func set_stance(element: String) -> void:
+	if element == stance or element not in Elements.ORDER:
+		return
+	stance = element
+	if is_inside_tree():
+		refresh_available()
+		Fx.burst(get_parent().get_parent(), origin(), Elements.stats(stance)["color"], 10.0)
+	stance_changed.emit(stance)
+
+
+## Steps to the next (1) or previous (-1) stance, wrapping around.
+func cycle_stance(step: int) -> void:
+	var i := Elements.ORDER.find(stance)
+	set_stance(Elements.ORDER[posmod(i + step, Elements.ORDER.size())])
 
 
 func origin() -> Vector2:
 	return get_parent().global_position + BODY_OFFSET
 
 
+## The stance's element (kept for the UI).
 func current_element() -> String:
-	return available["element"]
+	return stance
 
 
-## Looks around for element sources and remembers the best one.
+func has_source() -> bool:
+	return available["found"]
+
+
+## Looks around for element sources.
 func refresh_available() -> void:
 	var tree := get_tree()
 	var world := tree.get_first_node_in_group("world")
@@ -65,8 +111,14 @@ func refresh_available() -> void:
 	if world and world.has_method("nearest_water"):
 		water = world.nearest_water
 	var pos: Vector2 = get_parent().global_position
-	available = Elements.pick(pos, tree.get_nodes_in_group("boulders"),
-		tree.get_nodes_in_group("fire_sources"), tree.get_nodes_in_group("wind_zones"), water)
+	var boulders := tree.get_nodes_in_group("boulders")
+	var fires := tree.get_nodes_in_group("fire_sources")
+	var winds := tree.get_nodes_in_group("wind_zones")
+	for e in Elements.ORDER:
+		var found := Elements.find_source(e, pos, boulders, fires, winds, water)
+		in_reach[e] = found["found"]
+		if e == stance:
+			available = found
 	var src = available["source"]
 	var boulder: Node2D = src if src is Boulder else null
 	if boulder != _highlighted:
@@ -97,12 +149,29 @@ func _assisted(dir: Vector2, angle: float) -> Vector2:
 	return Aim.assist(origin(), dir, get_tree().get_nodes_in_group("targets"), angle, ASSIST_RANGE)
 
 
-## Uses whatever element is available, in aim_dir. Returns false while
-## still cooling down from the last attack.
+## Uses the stance's element in aim_dir. Returns false (and does nothing
+## but a little fizzle) if its source isn't close by, or while cooling down.
 func attack() -> bool:
 	if cooldown_left > 0.0:
 		return false
-	var element: String = available["element"]
+	if not available["found"]:
+		cooldown_left = FIZZLE_COOLDOWN
+		if is_inside_tree():
+			Fx.spawn(get_parent().get_parent(), Fx.Kind.FIZZLE, origin() + aim_dir * 10.0,
+				Elements.stats(stance)["color"], 0.4)
+		fizzled.emit(stance)
+		return false
+	return _use(stance)
+
+
+## The weak tool hit. Works anywhere, in any stance.
+func tool_hit() -> bool:
+	if cooldown_left > 0.0:
+		return false
+	return _use(Elements.TOOL)
+
+
+func _use(element: String) -> bool:
 	var s := Elements.stats(element)
 	cooldown_left = s["cooldown"]
 	var dir := aim_dir.normalized()
@@ -154,18 +223,16 @@ func _throw_boulder(p: Projectile) -> void:
 				nb.position = holder.to_local(at)
 				holder.add_child(nb))
 	_highlighted = null
-	available = {"element": Elements.TOOL, "source": null, "point": origin()}
+	available = {"found": false, "source": null, "point": origin()}
 
 
 func _draw() -> void:
-	# Aim marker: a small lavender chevron a little way out from the body.
-	var c: Color = Elements.stats(available["element"])["color"]
-	if available["element"] == Elements.TOOL:
-		c = Color(0.82, 0.75, 0.96)
+	# Aim marker in the stance's colour; faint when its element isn't near.
+	var c: Color = Elements.stats(stance)["color"]
 	var base := to_local(origin()) + aim_dir * 16.0
 	var side := aim_dir.orthogonal() * 3.0
 	var tip := base + aim_dir * 4.0
-	var a := 0.9 if cooldown_left <= 0.0 else 0.4
+	var a := 0.9 if cooldown_left <= 0.0 and available["found"] else 0.35
 	var ink := Color(0.13, 0.09, 0.18, a * 0.7)
 	for o in [Vector2(1, 0), Vector2(0, 1)]:
 		draw_line(base + side + o, tip + o, ink, 1.5)
