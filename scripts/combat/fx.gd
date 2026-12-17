@@ -4,7 +4,7 @@ extends Node2D
 ## air, the line showing power being pulled from a source, impact bursts
 ## floating damage numbers, and the fizzle when an element isn't near. Each one fades out and removes itself.
 
-enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE }
+enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE, DIRT }
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -56,6 +56,16 @@ static func pull(parent: Node, from: Vector2, target: Vector2, c: Color) -> Fx:
 static func burst(parent: Node, pos: Vector2, c: Color, size := 8.0) -> Fx:
 	var f := spawn(parent, Kind.BURST, pos, c, 0.25)
 	f.reach = size
+	return f
+
+
+## Earth's light attack: a spray of dry dirt and dust thrown in a cone.
+static func dirt(parent: Node, pos: Vector2, d: Vector2, r: float, a: float, c: Color) -> Fx:
+	var f := spawn(parent, Kind.DIRT, pos, c, 0.55)
+	f.dir = d
+	f.reach = r
+	f.arc = a
+	f.z_index = 5
 	return f
 
 
@@ -118,6 +128,30 @@ func _draw() -> void:
 				var d := Vector2.from_angle(TAU * i / 10.0 + _seed)
 				draw_circle(d * r, 2.5 * (1.0 - p) + 0.5, Color(c.darkened(0.2), c.a))
 			draw_set_transform(Vector2.ZERO)
+		Kind.DIRT:
+			# Clumps and grains fly out fast, slow down and drop to the
+			# ground; a pale dust cloud lingers and fades behind them.
+			var ease := 1.0 - pow(1.0 - minf(1.0, p * 1.6), 3.0)
+			for i in 10:
+				var h := fmod(sin(_seed * 13.1 + i * 7.7) * 43758.5, 1.0)
+				var h2 := fmod(sin(_seed * 5.3 + i * 3.1) * 12345.6, 1.0)
+				var ang := dir.angle() + deg_to_rad(arc) * (absf(h) - 0.5)
+				var dist := reach * (0.45 + absf(h2) * 0.6) * ease
+				var pos := Vector2.from_angle(ang) * dist
+				var r := 2.0 + reach * 0.1 * ease
+				var dust := Color(c.lightened(0.2), (1.0 - p) * 0.4)
+				var dr: float = roundf(r * (0.6 + absf(h2) * 0.5))
+				draw_rect(Rect2((pos * 0.85).round() - Vector2(dr, dr * 0.6), Vector2(dr * 2.0, dr * 1.2)), dust)
+			for i in 48:
+				var h := fmod(sin(_seed * 9.7 + i * 12.9) * 43758.5, 1.0)
+				var h2 := fmod(sin(_seed * 2.9 + i * 4.3) * 24634.6, 1.0)
+				var ang := dir.angle() + deg_to_rad(arc) * (absf(h) - 0.5)
+				var dist := reach * (0.3 + absf(h2) * 0.85) * ease
+				var drop := 10.0 * p * p * (0.5 + absf(h2))  # grains fall as they fly
+				var pos := Vector2.from_angle(ang) * dist + Vector2(0, drop - 4.0 * ease)
+				var size := 3.0 if i % 5 == 0 else 2.0 if i % 2 == 0 else 1.0
+				var grain := c.darkened(0.35 * absf(h2)) if i % 2 == 0 else c.darkened(0.55)
+				draw_rect(Rect2(pos.round(), Vector2(size, size)), Color(grain, c.a))
 		Kind.FIZZLE:
 			# A few dull sparks that drop and fade: nothing happened.
 			for i in 4:

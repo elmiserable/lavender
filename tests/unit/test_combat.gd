@@ -170,17 +170,23 @@ func test_earth_moves_per_button():
 	assert_eq(Elements.move_for(Elements.WATER, Elements.HEAVY), "", "water has no heavy yet")
 
 
-func test_dirt_throw_stuns_for_a_second():
-	var d: TrainingDummy = autofree(TrainingDummy.new())
-	add_child(d)
-	d.position = Vector2(50, 12)
-	var p: Projectile = autofree(Projectile.create(Elements.EARTH_DIRT, Vector2.ZERO, Vector2.RIGHT))
-	for i in 30:
-		p.step(1.0 / 60.0, [d])
-	assert_true(p.done, "hit the dummy")
-	assert_true(d.is_stunned())
-	assert_almost_eq(d.stunned_left, 1.0, 0.05, "about one second")
-	assert_lt(d.health, d.max_health)
+func test_dirt_cone_stuns_for_a_second_in_front_only():
+	var combat := _earth_player()
+	var o := combat.origin()
+	var front: TrainingDummy = autofree(TrainingDummy.new())
+	front.position = o + Vector2(30, 12)
+	var side: TrainingDummy = autofree(TrainingDummy.new())
+	side.position = o + Vector2(0, 40)
+	var far: TrainingDummy = autofree(TrainingDummy.new())
+	far.position = o + Vector2(90, 12)
+	for d in [front, side, far]:
+		add_child(d)
+	var n := combat.hit_cone(o, Vector2.RIGHT, Elements.stats(Elements.EARTH_DIRT), Elements.EARTH,
+		[front, side, far])
+	assert_eq(n, 1)
+	assert_true(front.is_stunned())
+	assert_almost_eq(front.stunned_left, 1.0, 0.01, "one second")
+	assert_false(side.is_stunned() or far.is_stunned())
 
 
 func test_slam_hits_all_around_and_stuns():
@@ -213,6 +219,32 @@ func test_heavy_throws_boulder_or_small_rock():
 	combat.refresh_available()
 	assert_true(combat.boulder_near())
 	assert_eq(combat.move_for(Elements.HEAVY), Elements.EARTH, "boulder in reach: throw it")
+
+
+func test_boulder_flies_from_where_it_lies():
+	var combat := _earth_player()
+	var player: Node2D = combat.get_parent()
+	var b := Boulder.new()
+	b.position = player.position + Vector2(0, 30)
+	add_child_autofree(b)
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	d.position = player.position + Vector2(100, 0)
+	add_child(d)
+	combat.refresh_available()
+	combat.aim_dir = Vector2.RIGHT
+	assert_true(combat.attack(Elements.HEAVY))
+	var proj: Projectile = null
+	for n in player.get_parent().get_children():
+		if n is Projectile:
+			proj = n
+	assert_not_null(proj)
+	assert_lt(proj.position.distance_to(b.position + PlayerCombat.BODY_OFFSET), 1.0,
+		"starts at the boulder, not at the player")
+	var to_dummy := (d.hit_center() - proj.position).normalized()
+	assert_almost_eq(proj.velocity.normalized().angle_to(to_dummy), 0.0, 0.01, "flies at the dummy")
+	proj.step(0.05, [])
+	assert_lt(proj.traveled, 0.01, "lifts off before flying")
+	proj.queue_free()
 
 
 func test_heavy_bends_toward_the_enemy():

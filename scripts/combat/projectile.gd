@@ -1,7 +1,7 @@
 class_name Projectile
 extends Node2D
 ## An element attack flying forward: a thrown boulder, a small thrown rock,
-## a clump of dirt, a ball of water or a ball of fire. Moves in a straight line, hits the
+## a ball of water or a ball of fire. Moves in a straight line, hits the
 ## first target it touches, and stops after its range. A thrown boulder
 ## lands and lies there again; a small rock crumbles.
 
@@ -18,6 +18,9 @@ var radius := 5.0
 var stun := 0.0
 var max_distance := 120.0
 var color := Color.WHITE
+## Seconds the projectile hangs in place, rising, before it flies (a
+## boulder lifting off the ground).
+var lift_time := 0.0
 ## Optional Callable(pos) -> bool, true where a boulder can rest (dry land).
 var can_land: Callable
 
@@ -61,6 +64,12 @@ func step(delta: float, targets: Array) -> void:
 	if done:
 		return
 	_t += delta
+	if _t < lift_time:
+		if _rock:
+			_rock.position = Vector2(0, -6.0 - 10.0 * (_t / lift_time))
+			_rock.rotation = sin(_t * 60.0) * 0.06  # strains free of the ground
+		queue_redraw()
+		return
 	var step_move := velocity * delta
 	position += step_move
 	traveled += step_move.length()
@@ -71,7 +80,8 @@ func step(delta: float, targets: Array) -> void:
 		# Thrown in an arc: up, then down to where it lands.
 		var k := clampf(traveled / max_distance, 0.0, 1.0)
 		var arc := 14.0 if move == Elements.EARTH else 6.0
-		_rock.position = Vector2(0, -sin(k * PI) * arc - 6.0)
+		var lift := 10.0 * (1.0 - k) if lift_time > 0.0 else 0.0
+		_rock.position = Vector2(0, -sin(k * PI) * arc - 6.0 - lift)
 		_rock.rotation += delta * 3.0 * signf(velocity.x + 0.01)
 	for t in targets:
 		if not is_instance_valid(t):
@@ -109,21 +119,6 @@ func _finish(hit_something: bool) -> void:
 
 
 func _draw() -> void:
-	if move == Elements.EARTH_DIRT:
-		# A clump of dirt shedding crumbs behind it.
-		for i in _trail.size():
-			var k := 1.0 - float(i) / _trail.size()
-			var off := Vector2(sin(i * 2.1 + _t * 9.0), cos(i * 1.7)) * 2.0
-			draw_rect(Rect2(_trail[i] - position + off, Vector2(2, 2)), Color(color.darkened(0.2), 0.9 * k))
-		# A lumpy, tumbling clod: a few overlapping blobs.
-		for j in 5:
-			var off := Vector2.from_angle(_t * 12.0 + j * 1.3) * (radius * 0.55)
-			draw_circle(off, radius * (0.55 + 0.1 * (j % 2)), color.darkened(0.3))
-		for j in 3:
-			var off := Vector2.from_angle(_t * 12.0 + j * 2.1) * (radius * 0.35) + Vector2(-0.5, -1)
-			draw_circle(off, radius * 0.4, color)
-		draw_rect(Rect2(Vector2(-2, -3), Vector2(2, 1)), color.lightened(0.35))
-		return
 	if _rock:
 		# Only a shadow on the ground under the flying rock.
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))

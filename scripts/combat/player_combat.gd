@@ -5,7 +5,7 @@ extends Node2D
 ## Stances: you are always in one of the four element stances (earth,
 ## water, fire, air) and switch between them. Three attack buttons (light,
 ## AoE, heavy) use the stance's moves (see Elements.move_for).
-## Earth works anywhere: a thrown clump of dirt that stuns (light), a
+## Earth works anywhere: a spray of dry dirt in a cone that stuns (light), a
 ## ground slam that stuns (AoE), and
 ## throwing a nearby boulder, or a small rock if none is near (heavy).
 ## Water, fire and air only work if their source is close by (see
@@ -43,6 +43,8 @@ var in_reach := {}
 var cooldown_left := 0.0
 
 var _highlighted: Node2D
+## The enemy the current heavy throw is aimed at (null = just the aim line).
+var _heavy_target: Node2D
 
 
 func _ready() -> void:
@@ -188,9 +190,12 @@ func attack(slot := Elements.LIGHT) -> bool:
 				Elements.stats(stance)["color"], 0.4)
 		fizzled.emit(stance)
 		return false
+	_heavy_target = null
 	if slot == Elements.HEAVY:
-		aim_dir = Aim.assist(origin(), aim_dir, get_tree().get_nodes_in_group("targets"),
+		_heavy_target = Aim.best_target(origin(), aim_dir, get_tree().get_nodes_in_group("targets"),
 			ASSIST_HEAVY, ASSIST_RANGE + 40.0)
+		if _heavy_target:
+			aim_dir = (_heavy_target.hit_center() - origin()).normalized()
 	return _use(move)
 
 
@@ -216,6 +221,10 @@ func _use(move: String) -> bool:
 		"gust":
 			Fx.gust(fx_parent, start, dir, s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
+		"dirt":
+			Fx.dirt(fx_parent, get_parent().global_position + Vector2(0, -3), dir, s["range"], s["arc"],
+				s["color"])
+			hit_cone(start, dir, s, element, targets)
 		"slam":
 			var feet: Vector2 = get_parent().global_position
 			Fx.shockwave(fx_parent, feet, s["range"], s["color"])
@@ -223,13 +232,16 @@ func _use(move: String) -> bool:
 			get_tree().call_group("camera", "add_trauma", 0.35)
 			slam_at(feet, s, targets)
 		"bolt":
-			# Earth's dirt and small rock come up from the ground beside you.
+			# Earth's small rock comes up from the ground beside you.
 			var from: Vector2 = available["point"] if move == Elements.EARTH or element != Elements.EARTH \
 				else get_parent().global_position + dir.orthogonal() * 8.0
-			Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
-			var p := Projectile.create(move, start, dir)
+			var p: Projectile
 			if move == Elements.EARTH:
+				p = _boulder_projectile(start, dir, s)
 				_throw_boulder(p)
+			else:
+				Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
+				p = Projectile.create(move, start, dir)
 			fx_parent.add_child(p)
 	if "facing" in get_parent():
 		get_parent().facing = dir
@@ -243,6 +255,8 @@ func hit_cone(start: Vector2, dir: Vector2, s: Dictionary, element: String, targ
 	for t in targets:
 		if Aim.in_cone(start, dir, t.hit_center(), s["range"], s["arc"], t.hit_radius):
 			t.take_hit(s["damage"], dir * s["push"], element)
+			if s.has("stun") and t.has_method("stun"):
+				t.stun(s["stun"])
 			count += 1
 	return count
 
@@ -261,6 +275,20 @@ func slam_at(center: Vector2, s: Dictionary, targets: Array) -> int:
 				t.stun(s["stun"])
 			count += 1
 	return count
+
+
+## The boulder lifts off from where it lies and flies from there toward
+## the enemy (or toward where you aim if no enemy is close to the aim).
+func _boulder_projectile(start: Vector2, dir: Vector2, s: Dictionary) -> Projectile:
+	var b: Node2D = available["source"]
+	var from: Vector2 = b.global_position + BODY_OFFSET if is_instance_valid(b) else start
+	var goal: Vector2 = _heavy_target.hit_center() if _heavy_target else start + dir * s["range"] * 0.8
+	var fly := goal - from
+	if fly.length() < 4.0:
+		fly = dir
+	var p := Projectile.create(Elements.EARTH, from, fly.normalized())
+	p.lift_time = 0.15
+	return p
 
 
 ## The boulder leaves the ground and flies; where it lands a new one lies.

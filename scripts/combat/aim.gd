@@ -11,8 +11,17 @@ static func assist(origin: Vector2, dir: Vector2, targets: Array,
 		max_angle_deg := 15.0, max_range := 160.0) -> Vector2:
 	if dir == Vector2.ZERO:
 		return dir
+	var t = best_target(origin, dir, targets, max_angle_deg, max_range)
+	return (t.hit_center() - origin).normalized() if t else dir.normalized()
+
+
+## The target the aim would bend toward (see assist), or null.
+static func best_target(origin: Vector2, dir: Vector2, targets: Array,
+		max_angle_deg := 15.0, max_range := 160.0) -> Node2D:
+	if dir == Vector2.ZERO:
+		return null
 	dir = dir.normalized()
-	var best := dir
+	var best: Node2D = null
 	var best_score := INF
 	for t in targets:
 		if not is_instance_valid(t):
@@ -28,7 +37,7 @@ static func assist(origin: Vector2, dir: Vector2, targets: Array,
 		var score := angle + dist * 0.05
 		if score < best_score:
 			best_score = score
-			best = to.normalized()
+			best = t
 	return best
 
 
