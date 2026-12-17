@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load stats</title>
+<style>body{font:15px/1.4 system-ui,sans-serif;margin:1em;background:#1f1a33;color:#eee}td,th{padding:.2em .6em;text-align:left}</style>
+</head>
+<body>
+<h1>Download check</h1>
+<p>Downloads each game file fresh (no cache) and shows how big it was on the wire and how long it took.</p>
+<table id="t"><tr><th>File</th><th>On the wire</th><th>Unpacked</th><th>Encoding</th><th>Time</th></tr></table>
+<p id="done"></p>
+<script>
+const files = ['index.html', 'index.js', 'index.wasm', 'index.pck', 'index.wasm.gz'];
+const kb = (n) => (n == null ? '?' : (n / 1048576).toFixed(2) + ' MB');
+(async () => {
+	const t = document.getElementById('t');
+	let total = 0;
+	for (const f of files) {
+		const url = new URL(f + '?nocache=' + Date.now(), location.href).href;
+		const t0 = performance.now();
+		let r;
+		try { r = await fetch(url, { cache: 'no-store' }); } catch (e) { continue; }
+		if (!r.ok) { continue; }
+		const body = await r.arrayBuffer();
+		const ms = performance.now() - t0;
+		const e = performance.getEntriesByName(url)[0] || {};
+		total += e.transferSize || 0;
+		t.insertAdjacentHTML('beforeend', `<tr><td>${f}</td><td>${kb(e.encodedBodySize)}</td><td>${kb(body.byteLength)}</td><td>${r.headers.get('content-encoding') || 'none'}</td><td>${(ms / 1000).toFixed(2)} s</td></tr>`);
+	}
+	document.getElementById('done').textContent = 'Done. Total on the wire: ' + kb(total);
+})();
+</script>
+</body>
+</html>
