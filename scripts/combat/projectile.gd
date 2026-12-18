@@ -54,6 +54,12 @@ static func create(move_name: String, pos: Vector2, dir: Vector2) -> Projectile:
 	return p
 
 
+## Swaps the flying rock's picture (e.g. a bigger rock).
+func set_rock_texture(tex: Texture2D) -> void:
+	if _rock:
+		_rock.texture = tex
+
+
 func _physics_process(delta: float) -> void:
 	step(delta, get_tree().get_nodes_in_group("targets"))
 
@@ -66,7 +72,9 @@ func step(delta: float, targets: Array) -> void:
 	_t += delta
 	if _t < lift_time:
 		if _rock:
-			_rock.position = Vector2(0, -6.0 - 10.0 * (_t / lift_time))
+			# Rises out of the ground (starting half buried), then hangs.
+			var k := minf(1.0, _t / (lift_time * 0.6))
+			_rock.position = Vector2(0, 2.0 - 16.0 * k + 8.0 * (1.0 - k))
 			_rock.rotation = sin(_t * 60.0) * 0.06  # strains free of the ground
 		queue_redraw()
 		return

@@ -324,7 +324,53 @@ func test_pressing_light_slightly_early_is_remembered():
 	combat.attack(Elements.LIGHT)
 	combat.cooldown_left = 0.1
 	assert_false(combat.attack(Elements.LIGHT), "still cooling down")
-	assert_true(combat._buffered_light, "but the press is kept")
+	assert_eq(combat._buffered_slot, Elements.LIGHT, "but the press is kept")
+
+
+func test_rock_heavy_chains_three_steps_but_boulder_throw_does_not():
+	var combat := _earth_player()
+	var steps := []
+	for i in 4:
+		assert_true(combat.attack(Elements.HEAVY))
+		steps.append(combat.last_combo_step)
+		_ready_again(combat)
+	assert_eq(steps, [1, 2, 3, 1], "ripped rocks chain")
+	var b := Boulder.new()
+	b.position = combat.get_parent().position + Vector2(20, 0)
+	add_child_autofree(b)
+	combat.reset_combo()
+	combat.refresh_available()
+	combat.last_combo_step = 0
+	combat.attack(Elements.HEAVY)
+	assert_eq(combat.last_combo_step, 0, "throwing a boulder is not a combo")
+
+
+func test_light_and_heavy_combos_dont_mix():
+	var combat := _earth_player()
+	combat.attack(Elements.LIGHT)
+	_ready_again(combat)
+	combat.attack(Elements.HEAVY)
+	assert_eq(combat.last_combo_step, 1, "switching to heavy starts its own combo")
+
+
+func test_ripped_rock_comes_out_of_the_ground_and_flies_at_the_enemy():
+	var combat := _earth_player()
+	var player: Node2D = combat.get_parent()
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	d.position = player.position + Vector2(90, 30)
+	add_child(d)
+	combat.aim_dir = Vector2.RIGHT
+	assert_true(combat.attack(Elements.HEAVY))
+	var proj: Projectile = null
+	for n in player.get_parent().get_children():
+		if n is Projectile:
+			proj = n
+	assert_not_null(proj)
+	assert_gt(proj.position.distance_to(combat.origin()), 4.0, "starts beside you, not in your hands")
+	var to_dummy := (d.hit_center() - proj.position).normalized()
+	assert_almost_eq(proj.velocity.normalized().angle_to(to_dummy), 0.0, 0.01, "flies at the dummy")
+	assert_gt(proj.lift_time, 0.0, "rises out of the ground first")
+	proj.queue_free()
 
 
 func test_stance_without_its_element_fizzles():

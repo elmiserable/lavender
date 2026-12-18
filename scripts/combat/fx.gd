@@ -4,7 +4,7 @@ extends Node2D
 ## air, the line showing power being pulled from a source, impact bursts
 ## floating damage numbers, and the fizzle when an element isn't near. Each one fades out and removes itself.
 
-enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE, DIRT }
+enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE, DIRT, HOLE }
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -66,6 +66,14 @@ static func dirt(parent: Node, pos: Vector2, d: Vector2, r: float, a: float, c: 
 	f.reach = r
 	f.arc = a
 	f.z_index = 5
+	return f
+
+
+## The pit left where a rock was torn out of the ground.
+static func hole(parent: Node, pos: Vector2, c: Color, big := false) -> Fx:
+	var f := spawn(parent, Kind.HOLE, pos, c, 1.2)
+	f.reach = 5.0 if big else 3.0
+	f.z_index = -3
 	return f
 
 
@@ -152,6 +160,17 @@ func _draw() -> void:
 				var size := 3.0 if i % 5 == 0 else 2.0 if i % 2 == 0 else 1.0
 				var grain := c.darkened(0.35 * absf(h2)) if i % 2 == 0 else c.darkened(0.55)
 				draw_rect(Rect2(pos.round(), Vector2(size, size)), Color(grain, c.a))
+		Kind.HOLE:
+			var fade := 1.0 - maxf(0.0, p - 0.6) / 0.4
+			# A small oval pit with a lighter rim of loose soil.
+			var w := reach
+			var rim := Color(0.62, 0.46, 0.32, fade * 0.9)
+			var pit := Color(0.2, 0.12, 0.13, fade * 0.85)
+			draw_rect(Rect2(-w + 1, -2, w * 2 - 2, 1), rim)
+			draw_rect(Rect2(-w, -1, w * 2, 2), pit)
+			draw_rect(Rect2(-w + 1, 1, w * 2 - 2, 1), pit)
+			draw_rect(Rect2(-w - 1, 0, 1, 1), rim)
+			draw_rect(Rect2(w, 0, 1, 1), rim)
 		Kind.FIZZLE:
 			# A few dull sparks that drop and fade: nothing happened.
 			for i in 4:

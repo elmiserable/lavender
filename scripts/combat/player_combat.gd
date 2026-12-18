@@ -12,8 +12,9 @@ extends Node2D
 ## Elements.find_source), otherwise they fizzle; so far they only have a
 ## light attack. The tool hit is a separate button that always works.
 ##
-## Light combo: pressing light again soon after a light attack chains it,
-## up to three steps. Steps 1 and 2 are the normal attack (the visual
+## Combos: pressing light again soon after a light attack chains it, up
+## to three steps. Earth's heavy without a boulder (ripping a rock out of
+## the ground) chains the same way. Steps 1 and 2 are the normal attack (the visual
 ## sweeps from one side, then the other); step 3 is a bigger finisher.
 ## Waiting too long, or using another attack, starts over at step 1.
 ##
@@ -60,10 +61,13 @@ var cooldown_left := 0.0
 var _highlighted: Node2D
 ## The enemy the current heavy throw is aimed at (null = just the aim line).
 var _heavy_target: Node2D
-## Last light combo step done (0 = none), and time left to continue it.
+## Last combo step done (0 = none), the move being chained, and time left
+## to continue it.
 var combo_step := 0
+var combo_move := ""
 var combo_left := 0.0
-var _buffered_light := false
+## A combo press made a moment too early, done as soon as possible.
+var _buffered_slot := ""
 
 
 func _ready() -> void:
@@ -92,10 +96,10 @@ func _physics_process(delta: float) -> void:
 		if GameInput.touch_aim != Vector2.ZERO:
 			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
 	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
-	if slot == "" and _buffered_light and cooldown_left <= 0.0:
-		slot = Elements.LIGHT
+	if slot == "" and _buffered_slot != "" and cooldown_left <= 0.0:
+		slot = _buffered_slot
 	if slot != "":
-		_buffered_light = false
+		_buffered_slot = ""
 		attack(slot)
 	elif wants_tool:
 		tool_hit()
@@ -206,11 +210,12 @@ func move_for(slot: String) -> String:
 ## source isn't close by or it has no such attack yet, or while cooling down.
 func attack(slot := Elements.LIGHT) -> bool:
 	if cooldown_left > 0.0:
-		if slot == Elements.LIGHT and cooldown_left <= COMBO_BUFFER:
-			_buffered_light = true
+		if combo_step > 0 and cooldown_left <= COMBO_BUFFER and _combo_move(slot, move_for(slot)):
+			_buffered_slot = slot
 		return false
 	var move := move_for(slot)
-	if slot != Elements.LIGHT:
+	var chains := _combo_move(slot, move)
+	if not chains or move != combo_move:
 		reset_combo()
 	if move == "" or not has_source():
 		reset_combo()
@@ -226,11 +231,12 @@ func attack(slot := Elements.LIGHT) -> bool:
 			ASSIST_HEAVY, ASSIST_RANGE + 40.0)
 		if _heavy_target:
 			aim_dir = (_heavy_target.hit_center() - origin()).normalized()
-	if slot != Elements.LIGHT:
+	if not chains:
 		return _use(move)
 	var step := combo_step + 1 if combo_step > 0 and combo_step < COMBO_STEPS else 1
 	var ok := _use(move, step)
 	combo_step = step
+	combo_move = move
 	if step == COMBO_STEPS:
 		cooldown_left += FINISHER_RECOVERY
 		combo_left = 0.0
@@ -241,14 +247,20 @@ func attack(slot := Elements.LIGHT) -> bool:
 	return ok
 
 
-## The step number of the last light attack (1-3), for tests and the UI.
+## The step number of the last combo attack (1-3), for tests and the UI.
 var last_combo_step := 0
+
+
+## True for attacks that chain into a 3-step combo.
+static func _combo_move(slot: String, move: String) -> bool:
+	return move != "" and (slot == Elements.LIGHT or move == Elements.EARTH_PEBBLE)
 
 
 func reset_combo() -> void:
 	combo_step = 0
+	combo_move = ""
 	combo_left = 0.0
-	_buffered_light = false
+	_buffered_slot = ""
 
 
 ## Numbers for a light combo step: step 3 is the finisher.
@@ -306,15 +318,14 @@ func _use(move: String, step := 0) -> bool:
 			get_tree().call_group("camera", "add_trauma", 0.35)
 			slam_at(feet, s, targets)
 		"bolt":
-			# Earth's small rock comes up from the ground beside you.
-			var from: Vector2 = available["point"] if move == Elements.EARTH or element != Elements.EARTH \
-				else get_parent().global_position + dir.orthogonal() * 8.0
 			var p: Projectile
 			if move == Elements.EARTH:
 				p = _boulder_projectile(start, dir, s)
 				_throw_boulder(p)
+			elif move == Elements.EARTH_PEBBLE:
+				p = _ripped_rock(start, dir, s, step)
 			else:
-				Fx.pull(fx_parent, from + BODY_OFFSET * 0.5, start, s["color"])
+				Fx.pull(fx_parent, available["point"] + BODY_OFFSET * 0.5, start, s["color"])
 				p = Projectile.create(move, start, dir)
 				p.damage = s["damage"]
 				p.push = s["push"]
@@ -365,6 +376,33 @@ func _boulder_projectile(start: Vector2, dir: Vector2, s: Dictionary) -> Project
 		fly = dir
 	var p := Projectile.create(Elements.EARTH, from, fly.normalized())
 	p.lift_time = 0.15
+	return p
+
+
+## Earth's heavy without a boulder: a rock tears out of the ground beside
+## you (front-left, then front-right, then a big one straight in front
+## for the third combo step), hangs for a moment, and flies at the enemy.
+func _ripped_rock(start: Vector2, dir: Vector2, s: Dictionary, step: int) -> Projectile:
+	var feet: Vector2 = get_parent().global_position
+	var side := dir.orthogonal() * 10.0
+	var spot := feet + dir * 8.0 + (side if step != 2 else -side)
+	if step == COMBO_STEPS:
+		spot = feet + dir * 16.0
+	var fx_parent := get_parent().get_parent()
+	Fx.hole(fx_parent, spot, s["color"], step == COMBO_STEPS)
+	Fx.burst(fx_parent, spot + Vector2(0, -2), Color(0.55, 0.4, 0.28), 8.0 if step < COMBO_STEPS else 13.0)
+	var from := spot + BODY_OFFSET * 0.5
+	var goal: Vector2 = _heavy_target.hit_center() if _heavy_target else start + dir * s["range"] * 0.8
+	var fly := goal - from
+	if fly.length() < 4.0:
+		fly = dir
+	var p := Projectile.create(Elements.EARTH_PEBBLE, from, fly.normalized())
+	p.damage = s["damage"]
+	p.push = s["push"]
+	p.radius = s["radius"]
+	p.lift_time = 0.18
+	if step == COMBO_STEPS:
+		p.set_rock_texture(preload("res://art/rock.png"))
 	return p
 
 

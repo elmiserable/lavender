@@ -21,8 +21,9 @@ and GDScript.
   - Earth (done, works anywhere): light = spray dry dirt in a cone that stuns
     for a second; AoE = slam the ground, damaging and stunning
     everything around you; heavy = a nearby boulder lifts off and flies at the enemy (it
-    lies where it lands and can be thrown again), or a small rock from
-    beside you if no boulder is near.
+    lies where it lands and can be thrown again). With no boulder near, a
+    rock is ripped out of the ground beside you and flung at the enemy; this
+    chains into a 3-step combo (the third rock is a big one).
   - Light attacks chain: press light again quickly for a 3-step combo
     (steps 1 and 2 sweep from alternate sides, step 3 is a bigger finisher).
     Pips under the player show the step.
