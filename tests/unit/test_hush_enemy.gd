@@ -44,10 +44,11 @@ func test_hit_pushes_it_and_costs_health():
 	var e := _enemy()
 	e.set_physics_process(true)
 	e.rest_left = 99.0
-	e.take_hit(3.0, Vector2(150, 0), Elements.WATER)
+	var start := e.position
+	e.take_hit(3.0, Vector2(6, 0), Elements.WATER)
 	assert_eq(e.health, e.max_health - 3.0)
-	await wait_physics_frames(10)
-	assert_gt(e.position.x, 3.0)
+	await wait_physics_frames(20)
+	assert_almost_eq(e.position.x - start.x, 6.0, 1.0, "knocked back by exactly the push distance")
 
 
 func test_falls_apart_once_at_zero_health():

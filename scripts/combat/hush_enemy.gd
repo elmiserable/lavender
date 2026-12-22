@@ -19,9 +19,6 @@ const FRAMES := 8
 ## How tall each body stands, for the marks above its head.
 const HEIGHTS := [17.0, 23.0, 14.0]
 const DUST := Color(0.36, 0.35, 0.38)
-## How fast a knock-back wears off, and how strong a hit's push arrives.
-const PUSH_FADE := 7.0
-const PUSH_SCALE := 0.7
 
 ## Which shape it has (0 low heap, 1 tall column, 2 wide drift).
 @export_range(0, 2) var body := 0
@@ -43,7 +40,9 @@ var rest_left := 0.0
 
 var sprite: Sprite2D
 var _dust: CPUParticles2D
-var _push := Vector2.ZERO
+## Knock-back in progress: speed, and time left (see Elements.STEP_TIME).
+var _knock := Vector2.ZERO
+var _knock_left := 0.0
 var _flash := 0.0
 var _flash_color := Color.WHITE
 var _frame_left := 0.0
@@ -113,12 +112,14 @@ func hit_center() -> Vector2:
 	return global_position + Vector2(0, -9)
 
 
-## Hit for `damage`, pushed by `push` (direction * strength).
+## Hit for `damage`, knocked back by `push` (a distance in world pixels:
+## the same as the attacker's step forward, over the same time).
 func take_hit(damage: float, push: Vector2, element: String) -> void:
 	if health <= 0.0:
 		return
 	health = maxf(0.0, health - damage)
-	_push += push * PUSH_SCALE
+	_knock = push / Elements.STEP_TIME
+	_knock_left = Elements.STEP_TIME
 	_flash = 1.0
 	_flash_color = Elements.STATS.get(element, Elements.STATS[Elements.TOOL])["color"]
 	if is_inside_tree():
@@ -157,8 +158,9 @@ func _fall_apart() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	velocity = steer(delta) + _push
-	_push = _push.lerp(Vector2.ZERO, 1.0 - exp(-PUSH_FADE * delta))
+	var knock := _knock if _knock_left > 0.0 else Vector2.ZERO
+	_knock_left = maxf(0.0, _knock_left - delta)
+	velocity = (Vector2.ZERO if knock != Vector2.ZERO else steer(delta)) + knock
 	move_and_slide()
 	if get_slide_collision_count() > 0:
 		# Something is in the way: stop here and choose another spot.

@@ -15,6 +15,9 @@ enum Facing { DOWN, UP, SIDE }
 
 var facing := Vector2.DOWN
 var _dash_left := 0.0
+## Attack step ("magical martial arts"): speed, and time left.
+var _lunge := Vector2.ZERO
+var _lunge_left := 0.0
 var _cooldown_left := 0.0
 var _anim_time := 0.0
 var _ghost_timer := 0.0
@@ -63,6 +66,7 @@ func is_dashing() -> bool:
 ## Counts down the dash and cooldown timers.
 func tick(delta: float) -> void:
 	_dash_left = max(0.0, _dash_left - delta)
+	_lunge_left = max(0.0, _lunge_left - delta)
 	_cooldown_left = max(0.0, _cooldown_left - delta)
 
 
@@ -71,11 +75,26 @@ func tick(delta: float) -> void:
 func compute_velocity(input: Vector2) -> Vector2:
 	if is_dashing():
 		return facing * dash_speed
+	if _lunge_left > 0.0:
+		return _lunge
 	if input.length() > 1.0:
 		input = input.normalized()
 	if input != Vector2.ZERO:
 		facing = input.normalized()
 	return input * walk_speed
+
+
+## A quick step forward with an attack: `distance` world pixels along
+## `dir`, over Elements.STEP_TIME. Walls still stop it.
+func lunge(dir: Vector2, distance: float) -> void:
+	if distance <= 0.0 or dir == Vector2.ZERO:
+		return
+	_lunge = dir.normalized() * distance / Elements.STEP_TIME
+	_lunge_left = Elements.STEP_TIME
+
+
+func is_lunging() -> bool:
+	return _lunge_left > 0.0
 
 
 ## Which sheet row to use for a direction. Sideways wins only when the

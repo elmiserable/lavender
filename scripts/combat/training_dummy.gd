@@ -54,14 +54,15 @@ func hit_center() -> Vector2:
 	return global_position + Vector2(0, -12)
 
 
-## Hit for `damage`, pushed by `push` (direction * strength).
+## Hit for `damage`, knocked back by `push` (a distance in world pixels).
+## A dummy stands on a post, so it rocks back that far and springs upright.
 func take_hit(damage: float, push: Vector2, element: String) -> void:
 	health = maxf(0.0, health - damage)
 	last_element = element
 	_since_hit = 0.0
 	_flash = 1.0
-	_tilt_speed += clampf(push.x * 0.004, -0.9, 0.9) + signf(push.x) * 0.15
-	_shove += push.limit_length(300.0) * 0.012
+	_tilt_speed += clampf(push.x * 0.08, -0.9, 0.9) + signf(push.x) * 0.15
+	_shove += push.limit_length(16.0)
 	var c: Color = Elements.STATS.get(element, Elements.STATS[Elements.TOOL])["color"]
 	if is_inside_tree():
 		Fx.number(get_parent(), hit_center() + Vector2(0, -22), damage, c.lightened(0.45))

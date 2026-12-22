@@ -35,6 +35,10 @@ and GDScript.
   ragged outline never holds still. They only wander for now and never attack.
   You can hit, push and stun them; at zero health they fall apart into dust.
   Five of them drift around the combat test area.
+- "Magical martial arts" feel: every attack is a small step forward, and
+  whatever it hits is knocked back by exactly the same distance (Hush
+  creatures slide back, dummies rock back on their post). Hits freeze the
+  game for a split second (hit-stop) and nudge the camera.
 - Controls (all three work at once, the game follows whatever you touch last):
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click, tool = R.

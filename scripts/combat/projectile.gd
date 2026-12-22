@@ -40,7 +40,7 @@ static func create(move_name: String, pos: Vector2, dir: Vector2) -> Projectile:
 	p.position = pos
 	p.velocity = dir.normalized() * s["speed"]
 	p.damage = s["damage"]
-	p.push = s["push"]
+	p.push = s["step"]
 	p.radius = s["radius"]
 	p.max_distance = s["range"]
 	p.color = s["color"]
@@ -96,6 +96,8 @@ func step(delta: float, targets: Array) -> void:
 			continue
 		if position.distance_to(t.hit_center()) <= radius + t.hit_radius:
 			t.take_hit(damage, velocity.normalized() * push, element)
+			if is_inside_tree():
+				Fx.impact(get_tree(), damage, velocity.normalized())
 			if stun > 0.0 and t.has_method("stun"):
 				t.stun(stun)
 			_finish(true)

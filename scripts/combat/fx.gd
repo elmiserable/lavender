@@ -18,6 +18,32 @@ var _t := 0.0
 var _seed := 0.0
 
 
+## Hit-stop: the whole game freezes for a split second when a hit lands,
+## which makes blows feel heavy. Longer for harder hits. Off in headless
+## runs (tests).
+static var _stop_until := 0
+
+
+static func hitstop(tree: SceneTree, seconds: float) -> void:
+	if tree == null or DisplayServer.get_name() == "headless":
+		return
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	if until <= _stop_until:
+		return
+	_stop_until = until
+	Engine.time_scale = 0.05
+	tree.create_timer(seconds, true, false, true).timeout.connect(func() -> void:
+		if Time.get_ticks_msec() >= _stop_until - 5:
+			Engine.time_scale = 1.0)
+
+
+## A hit landed: hit-stop and a small camera nudge in the blow's direction.
+static func impact(tree: SceneTree, damage: float, dir: Vector2) -> void:
+	hitstop(tree, clampf(0.03 + damage * 0.01, 0.03, 0.1))
+	if tree:
+		tree.call_group("camera", "kick", dir, 1.5 + damage * 0.4)
+
+
 static func spawn(parent: Node, fx_kind: Kind, pos: Vector2, fx_color: Color,
 		fx_life := 0.25) -> Fx:
 	var f := Fx.new()

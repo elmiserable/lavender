@@ -29,6 +29,9 @@ const LIGHT := "light"
 const AOE := "aoe"
 const HEAVY := "heavy"
 const SLOTS := [LIGHT, AOE, HEAVY]
+
+## How long an attack's step forward (and the knock-back it causes) takes.
+const STEP_TIME := 0.09
 const EARTH := "earth"
 const WATER := "water"
 const FIRE := "fire"
@@ -40,23 +43,26 @@ const AIR := "air"
 ## stun: seconds a hit target is stunned (optional).
 ## element: which element a move belongs to (for colours and hit effects).
 ## reach: how close the source must be (world pixels, 16 = one tile).
+## step: "magical martial arts" movement, in world pixels. Every attack
+##       moves you this far forward, and whatever it hits is knocked back by
+##       the same amount, both over STEP_TIME seconds.
 const STATS := {
 	TOOL: {"kind": "swing", "damage": 1.0, "range": 24.0, "arc": 110.0,
-		"push": 40.0, "cooldown": 0.3, "color": Color(0.95, 0.92, 0.85)},
+		"step": 4.0, "cooldown": 0.3, "color": Color(0.95, 0.92, 0.85)},
 	EARTH: {"kind": "bolt", "damage": 6.0, "speed": 210.0, "range": 150.0, "radius": 7.0,
-		"push": 140.0, "cooldown": 0.7, "reach": 44.0, "color": Color(0.62, 0.55, 0.5)},
+		"step": 8.0, "cooldown": 0.7, "reach": 44.0, "color": Color(0.62, 0.55, 0.5)},
 	WATER: {"kind": "bolt", "damage": 3.0, "speed": 270.0, "range": 140.0, "radius": 5.0,
-		"push": 170.0, "cooldown": 0.35, "reach": 40.0, "color": Color(0.45, 0.75, 1.0)},
+		"step": 6.0, "cooldown": 0.35, "reach": 40.0, "color": Color(0.45, 0.75, 1.0)},
 	FIRE: {"kind": "bolt", "damage": 4.0, "speed": 200.0, "range": 125.0, "radius": 5.0,
-		"push": 30.0, "cooldown": 0.45, "reach": 48.0, "color": Color(1.0, 0.6, 0.2)},
+		"step": 6.0, "cooldown": 0.45, "reach": 48.0, "color": Color(1.0, 0.6, 0.2)},
 	EARTH_DIRT: {"kind": "dirt", "element": EARTH, "damage": 1.0, "range": 42.0, "arc": 70.0,
-		"push": 20.0, "stun": 1.0, "cooldown": 0.45, "color": Color(0.8, 0.66, 0.45)},
+		"step": 6.0, "stun": 1.0, "cooldown": 0.45, "color": Color(0.8, 0.66, 0.45)},
 	EARTH_SLAM: {"kind": "slam", "element": EARTH, "damage": 2.0, "range": 40.0,
-		"push": 110.0, "stun": 1.5, "cooldown": 1.6, "color": Color(0.72, 0.6, 0.45)},
+		"step": 5.0, "stun": 1.5, "cooldown": 1.6, "color": Color(0.72, 0.6, 0.45)},
 	EARTH_PEBBLE: {"kind": "bolt", "element": EARTH, "damage": 3.0, "speed": 240.0,
-		"range": 120.0, "radius": 4.0, "push": 70.0, "cooldown": 0.6, "color": Color(0.62, 0.55, 0.5)},
+		"range": 120.0, "radius": 4.0, "step": 8.0, "cooldown": 0.6, "color": Color(0.62, 0.55, 0.5)},
 	AIR: {"kind": "gust", "damage": 1.0, "range": 72.0, "arc": 70.0,
-		"push": 280.0, "cooldown": 0.5, "reach": 0.0, "color": Color(0.85, 0.95, 1.0)},
+		"step": 7.0, "cooldown": 0.5, "reach": 0.0, "color": Color(0.85, 0.95, 1.0)},
 }
 
 const NAMES := {TOOL: "Tool", EARTH: "Earth", WATER: "Water", FIRE: "Fire", AIR: "Air"}

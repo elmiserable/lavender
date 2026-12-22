@@ -373,6 +373,40 @@ func test_ripped_rock_comes_out_of_the_ground_and_flies_at_the_enemy():
 	proj.queue_free()
 
 
+# --- Magical martial arts: step in, knock back the same amount ---
+
+func test_attack_steps_forward_and_knocks_back_the_same_amount():
+	var combat := _earth_player()
+	var player: Node2D = combat.get_parent()
+	var t: FakeTarget = autofree(FakeTarget.new())
+	t.position = combat.origin() + Vector2(25, 0)
+	add_child(t)
+	t.add_to_group("targets")
+	combat.aim_dir = Vector2.RIGHT
+	assert_true(combat.attack(Elements.LIGHT))
+	assert_true(player.is_lunging(), "steps forward")
+	var v: Vector2 = player.compute_velocity(Vector2.ZERO)
+	var step_dist := v.length() * Elements.STEP_TIME
+	assert_almost_eq(step_dist, Elements.stats(Elements.EARTH_DIRT)["step"], 0.01)
+	assert_gt(v.x, 0.0, "toward the aim")
+	assert_eq(t.hits.size(), 1)
+	assert_almost_eq(t.hits[0][1].length(), step_dist, 0.01, "pushed back exactly as far")
+	assert_gt(t.hits[0][1].x, 0.0, "away from you")
+
+
+func test_lunge_ends_after_step_time():
+	var player := _player_with_combat()
+	player.lunge(Vector2.UP, 6.0)
+	player.tick(Elements.STEP_TIME + 0.01)
+	assert_false(player.is_lunging())
+	assert_eq(player.compute_velocity(Vector2.ZERO), Vector2.ZERO)
+
+
+func test_every_attack_has_a_step():
+	for m in Elements.STATS:
+		assert_gt(Elements.stats(m).get("step", 0.0), 0.0, m)
+
+
 func test_stance_without_its_element_fizzles():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")

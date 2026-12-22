@@ -47,7 +47,7 @@ const COMBO_WINDOW := 0.45
 const COMBO_BUFFER := 0.2
 ## The finisher (step 3): multipliers on the light attack's numbers, and
 ## the extra pause after it before you can attack again.
-const FINISHER := {"damage": 2.0, "range": 1.35, "arc": 1.3, "push": 2.5, "radius": 1.5}
+const FINISHER := {"damage": 2.0, "range": 1.35, "arc": 1.3, "step": 1.6, "radius": 1.5}
 const FINISHER_RECOVERY := 0.25
 
 var aim_dir := Vector2.DOWN
@@ -293,6 +293,9 @@ func _use(move: String, step := 0) -> bool:
 		fx_turn = -0.25
 	elif step == 2:
 		fx_turn = 0.25
+	# Every attack is a small step forward (the slam steps along the aim too).
+	if get_parent().has_method("lunge"):
+		get_parent().lunge(aim_dir, s.get("step", 0.0))
 	if step == COMBO_STEPS and is_inside_tree():
 		get_tree().call_group("camera", "add_trauma", 0.2)
 		get_tree().call_group("camera", "kick", aim_dir, 3.0)
@@ -328,7 +331,7 @@ func _use(move: String, step := 0) -> bool:
 				Fx.pull(fx_parent, available["point"] + BODY_OFFSET * 0.5, start, s["color"])
 				p = Projectile.create(move, start, dir)
 				p.damage = s["damage"]
-				p.push = s["push"]
+				p.push = s["step"]
 				p.radius = s["radius"]
 			fx_parent.add_child(p)
 	if "facing" in get_parent():
@@ -342,10 +345,12 @@ func hit_cone(start: Vector2, dir: Vector2, s: Dictionary, element: String, targ
 	var count := 0
 	for t in targets:
 		if Aim.in_cone(start, dir, t.hit_center(), s["range"], s["arc"], t.hit_radius):
-			t.take_hit(s["damage"], dir * s["push"], element)
+			t.take_hit(s["damage"], dir * s["step"], element)
 			if s.has("stun") and t.has_method("stun"):
 				t.stun(s["stun"])
 			count += 1
+	if count > 0 and is_inside_tree():
+		Fx.impact(get_tree(), s["damage"], dir)
 	return count
 
 
@@ -358,10 +363,12 @@ func slam_at(center: Vector2, s: Dictionary, targets: Array) -> int:
 		var d := feet.distance_to(center)
 		if d <= s["range"] + t.hit_radius:
 			var away := (feet - center).normalized() if d > 1.0 else Vector2.DOWN
-			t.take_hit(s["damage"], away * s["push"], Elements.EARTH)
+			t.take_hit(s["damage"], away * s["step"], Elements.EARTH)
 			if t.has_method("stun"):
 				t.stun(s["stun"])
 			count += 1
+	if count > 0 and is_inside_tree():
+		Fx.impact(get_tree(), s["damage"], Vector2.ZERO)
 	return count
 
 
@@ -398,7 +405,7 @@ func _ripped_rock(start: Vector2, dir: Vector2, s: Dictionary, step: int) -> Pro
 		fly = dir
 	var p := Projectile.create(Elements.EARTH_PEBBLE, from, fly.normalized())
 	p.damage = s["damage"]
-	p.push = s["push"]
+	p.push = s["step"]
 	p.radius = s["radius"]
 	p.lift_time = 0.18
 	if step == COMBO_STEPS:
