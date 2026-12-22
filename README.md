@@ -8,6 +8,9 @@ and GDScript.
 - A small test map seen close-up from a 3/4 top-down angle: a cottage, a pond
   with earth banks, stone paths and woods around the edges. Water, trees
   and the house block the player.
+- A loading screen with the game's name over a lavender field full of Hush
+  (`tools/art/title.py`); on the web it has a progress bar
+  (`tools/web_shell/loading.js`).
 - A camera that follows smoothly, leans ahead where you're walking, shakes
   on impact and stays inside the map (`scripts/camera_rig.gd`).
 - Depth effects: objects sort by height on screen, soft shadows, trees that

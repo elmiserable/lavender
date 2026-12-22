@@ -16,6 +16,7 @@ import combat  # noqa: E402
 import hush  # noqa: E402
 import props  # noqa: E402
 import tiles  # noqa: E402
+import title  # noqa: E402
 
 out = os.path.join(HERE, "..", "..", "art")
 os.makedirs(out, exist_ok=True)
@@ -24,4 +25,5 @@ props.build(out)
 character.build(out)
 combat.build(out)
 hush.build(out)
+title.build(out)
 print("art written to", os.path.normpath(out))
