@@ -92,12 +92,12 @@ jobs:
         run: |
           cd build/web
           cp ../../tools/web_shell/stats.html ../../tools/web_shell/boost.js ../../tools/web_shell/landscape.js ../../tools/web_shell/sw.js .
-          # Pre-gzipped engine, unpacked in the browser by boost.js.
-          gzip -9 -n -k index.wasm
-          # Service worker cache version = hash of the engine files.
+          # The engine's address includes a hash of its contents, so phones
+          # keep their copy until the engine really changes (see boost.js).
           ver=$(cat index.wasm index.js | sha256sum | cut -c1-16)
-          sed -i "s/__ENGINE_VERSION__/$ver/" sw.js
-          grep -q boost.js index.html
+          sed -i "s/__ENGINE_VERSION__/$ver/; s/src=\"index.js\"/src=\"index.js?v=$ver\"/" index.html
+          grep -q "boost.js\" data-engine=\"$ver\"" index.html
+          grep -q "index.js?v=$ver" index.html
           grep -q landscape.js index.html && test -f landscape.js
           ls -la
 

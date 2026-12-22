@@ -12,7 +12,7 @@
 <table id="t"><tr><th>File</th><th>On the wire</th><th>Unpacked</th><th>Encoding</th><th>Time</th></tr></table>
 <p id="done"></p>
 <script>
-const files = ['index.html', 'index.js', 'index.wasm', 'index.pck', 'index.wasm.gz'];
+const files = ['index.html', 'index.js', 'index.wasm', 'index.pck'];
 const kb = (n) => (n == null ? '?' : (n / 1048576).toFixed(2) + ' MB');
 (async () => {
 	const t = document.getElementById('t');

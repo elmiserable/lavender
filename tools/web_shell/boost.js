@@ -1,34 +1,60 @@
 // Makes the web build start faster. Loaded in <head> before the engine.
-// 1. The engine file (index.wasm) is about 4x smaller when gzipped. We ship
-//    a pre-gzipped copy (index.wasm.gz) and unpack it in the browser while it
-//    downloads, so the download is small no matter what the web host does.
-// 2. A service worker (sw.js) keeps the engine files on the phone, so later
-//    visits skip that download until the engine itself changes.
+// 1. The engine and game data start downloading right away, instead of after
+//    the page and index.js have loaded.
+// 2. The browser gets the engine straight from its own download. Then it can
+//    keep the engine on the phone in compiled, ready-to-run form, so later
+//    visits start much faster. (Godot's loader wraps the download in a way
+//    that switches this off. A service worker made it unreliable too.)
+// 3. The engine's address includes a hash of its contents (data-engine, filled
+//    in by the build), so the copy on the phone is used until it changes.
 (function () {
 	'use strict';
+	const version = document.currentScript.dataset.engine || '';
+	const hasVersion = /^[0-9a-f]+$/.test(version); // Not set in local exports.
 	const realFetch = window.fetch.bind(window);
-	const canUnzip = typeof DecompressionStream === 'function' && typeof ReadableStream === 'function';
+	const early = {
+		'index.wasm': hasVersion
+			? realFetch(`index.wasm?v=${version}`, { cache: 'force-cache' })
+			: realFetch('index.wasm'),
+		'index.pck': realFetch('index.pck'),
+	};
+	// If one fails, the engine asks again itself. This only avoids a warning.
+	Object.values(early).forEach((p) => p.catch(() => {}));
 
-	if (canUnzip) {
-		window.fetch = function (input, init) {
-			const url = typeof input === 'string' ? input : (input && input.url) || '';
-			const path = url.split('?')[0];
-			if (!path.endsWith('.wasm')) {
+	const canStream = typeof WebAssembly === 'object' && typeof WebAssembly.instantiateStreaming === 'function';
+	let engine = null;
+
+	window.fetch = function (input, init) {
+		const download = typeof input === 'string' ? early[input] : null;
+		if (!download) {
+			return realFetch(input, init);
+		}
+		delete early[input]; // A retry downloads again.
+		return download.then((res) => {
+			if (!res.ok) {
 				return realFetch(input, init);
 			}
-			return realFetch(`${path}.gz`, init).then((res) => {
-				if (!res.ok || !res.body) {
-					throw new Error(`no gz (${res.status})`);
-				}
-				// If the host already unpacked it for us, don't unpack twice.
-				const enc = res.headers.get('content-encoding') || '';
-				const body = enc.includes('gzip') ? res.body : res.body.pipeThrough(new DecompressionStream('gzip'));
-				return new Response(body, { status: 200, headers: { 'content-type': 'application/wasm' } });
-			}).catch(() => realFetch(input, init));
+			if (input === 'index.wasm' && canStream) {
+				engine = res;
+				return res.clone(); // The loader reads this one for the progress bar.
+			}
+			return res;
+		}, () => realFetch(input, init));
+	};
+
+	if (canStream) {
+		const realStreaming = WebAssembly.instantiateStreaming;
+		WebAssembly.instantiateStreaming = function (source, imports) {
+			const original = engine;
+			engine = null;
+			return realStreaming.call(WebAssembly, original || source, imports);
 		};
 	}
 
+	// Earlier versions installed a service worker. The new sw.js removes it.
 	if ('serviceWorker' in navigator && window.isSecureContext) {
-		navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('Service worker not installed:', e));
+		navigator.serviceWorker.getRegistrations()
+			.then((all) => all.filter((r) => r.scope === new URL('./', location.href).href).forEach((r) => r.update()))
+			.catch(() => {});
 	}
 }());
