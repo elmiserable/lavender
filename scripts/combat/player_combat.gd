@@ -31,7 +31,9 @@ signal stance_changed(element: String)
 signal fizzled(element: String)
 
 ## How far above the feet attacks start (roughly the hands).
-const BODY_OFFSET := Vector2(0, -8)
+const BODY_OFFSET := Vector2(0, -14)
+## How far above the ground the middle of a lifted rock starts.
+const ROCK_OFFSET := Vector2(0, -8)
 const ASSIST_STICK := 15.0
 const ASSIST_TOUCH := 22.0
 const ASSIST_RANGE := 160.0
@@ -285,7 +287,8 @@ func _use(move: String, step := 0) -> bool:
 		fx_turn = 0.25
 	# A martial arts pose and the swish of the move.
 	if get_parent().has_method("play_pose"):
-		get_parent().play_pose(pose_for(move, step), aim_dir, minf(0.26, s["cooldown"]))
+		get_parent().play_pose(pose_for(move, step), aim_dir, minf(0.26, s["cooldown"]),
+			Elements.stats(stance)["color"])
 	_sound("boom" if s["kind"] == "slam" else "whoosh")
 	# Every attack is a small step forward (the slam steps along the aim too).
 	if get_parent().has_method("lunge"):
@@ -319,7 +322,7 @@ func _use(move: String, step := 0) -> bool:
 			elif move == Elements.EARTH_PEBBLE:
 				p = _ripped_rock(start, dir, s, step)
 			else:
-				Fx.pull(fx_parent, available["point"] + BODY_OFFSET * 0.5, start, s["color"])
+				Fx.pull(fx_parent, available["point"] + ROCK_OFFSET * 0.5, start, s["color"])
 				p = Projectile.create(move, start, dir)
 				p.damage = s["damage"]
 				p.push = s["step"]
@@ -332,15 +335,15 @@ func _use(move: String, step := 0) -> bool:
 
 
 ## Which pose the character strikes for a move: alternating strikes for
-## the light combo, a low crouch for its finisher and the ground slam, and
-## both arms raised for lifting and throwing rocks by mind.
+## the light combo, a double palm for its finisher, a fist to the ground for
+## the slam, and both arms raised for lifting and throwing rocks by mind.
 static func pose_for(move: String, step := 0) -> String:
 	if move == Elements.EARTH_SLAM:
 		return "slam"
 	if move == Elements.EARTH or move == Elements.EARTH_PEBBLE:
 		return "raise"
 	if step == COMBO_STEPS:
-		return "slam"
+		return "burst"
 	return "strike_b" if step == 2 else "strike_a"
 
 
@@ -385,7 +388,7 @@ func slam_at(center: Vector2, s: Dictionary, targets: Array) -> int:
 ## the enemy (or toward where you aim if no enemy is close to the aim).
 func _boulder_projectile(start: Vector2, dir: Vector2, s: Dictionary) -> Projectile:
 	var b: Node2D = available["source"]
-	var from: Vector2 = b.global_position + BODY_OFFSET if is_instance_valid(b) else start
+	var from: Vector2 = b.global_position + ROCK_OFFSET if is_instance_valid(b) else start
 	var goal: Vector2 = _heavy_target.hit_center() if _heavy_target else start + dir * s["range"] * 0.8
 	var fly := goal - from
 	if fly.length() < 4.0:
@@ -407,7 +410,7 @@ func _ripped_rock(start: Vector2, dir: Vector2, s: Dictionary, step: int) -> Pro
 	var fx_parent := get_parent().get_parent()
 	Fx.hole(fx_parent, spot, s["color"], step == COMBO_STEPS)
 	Fx.burst(fx_parent, spot + Vector2(0, -2), Color(0.55, 0.4, 0.28), 8.0 if step < COMBO_STEPS else 13.0)
-	var from := spot + BODY_OFFSET * 0.5
+	var from := spot + ROCK_OFFSET * 0.5
 	var goal: Vector2 = _heavy_target.hit_center() if _heavy_target else start + dir * s["range"] * 0.8
 	var fly := goal - from
 	if fly.length() < 4.0:
@@ -444,7 +447,8 @@ func _throw_boulder(p: Projectile) -> void:
 func _draw() -> void:
 	# Aim marker in the stance's colour; faint when its element isn't near.
 	var c: Color = Elements.stats(stance)["color"]
-	var base := to_local(origin()) + aim_dir * 16.0
+	# A little further out when aiming up, to clear his head.
+	var base := to_local(origin()) + aim_dir * 21.0 + Vector2(0, minf(aim_dir.y, 0.0) * 6.0)
 	var side := aim_dir.orthogonal() * 3.0
 	var tip := base + aim_dir * 4.0
 	var a := 0.9 if cooldown_left <= 0.0 and has_source() else 0.35

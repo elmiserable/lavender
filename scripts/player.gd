@@ -1,7 +1,11 @@
+class_name Player
 extends CharacterBody2D
-## The player: walks in 8 directions and can do a quick dash
-## (the roguelite "blink" move). Picks the right facing (down/up/side)
-## from the sprite sheet, kicks up dust and leaves afterimages when dashing.
+## The player's movement: runs in any direction, picks up and loses speed
+## quickly but not instantly, steps into attacks, and can do a quick dash
+## (the roguelite "blink" move). How he looks is up to PlayerVisual.
+##
+## Keys run at full speed (hold "walk" to go slowly). A stick, on a gamepad
+## or the touch overlay, sets the speed by how far it is tilted.
 
 signal dashed
 
@@ -10,28 +14,27 @@ signal dashed
 @export var dash_time := 0.15
 @export var dash_cooldown := 0.5
 
-## Sprite sheet: columns per row, and the pose columns (see character.py).
-const SHEET_COLS := 9
-const POSES := {"strike_a": 5, "strike_b": 6, "raise": 7, "slam": 8}
-## Sprite sheet rows.
-enum Facing { DOWN, UP, SIDE }
+## How fast he gets up to speed and comes to rest (pixels per second, per
+## second): about a tenth of a second each way.
+const ACCEL := 1000.0
+const FRICTION := 900.0
+## Speed left over when a dash ends, which he then skids out of.
+const DASH_EXIT_SPEED := 130.0
+## Share of the normal speed while holding "walk", and in the middle of a strike.
+const WALK_SHARE := 0.5
+const STRIKE_SHARE := 0.35
 
 var facing := Vector2.DOWN
 var _dash_left := 0.0
+var _cooldown_left := 0.0
 ## Attack step ("magical martial arts"): speed, and time left.
 var _lunge := Vector2.ZERO
 var _lunge_left := 0.0
-## Martial arts pose being held (a column of the sprite sheet, -1 = none)
-## and for how long.
-var _pose_col := -1
-var _pose_left := 0.0
-var _cooldown_left := 0.0
-var _anim_time := 0.0
-var _ghost_timer := 0.0
-var _step_index := -1
+## What he was doing last frame, to notice when it ends.
+var _was_dashing := false
+var _was_lunging := false
 
-@onready var sprite: Sprite2D = $Sprite2D
-@onready var dust: CPUParticles2D = $Dust
+@onready var visual: PlayerVisual = $Sprite2D
 
 
 func _ready() -> void:
@@ -40,12 +43,15 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if Input.is_action_pressed("walk"):
+		input *= WALK_SHARE
 	if Input.is_action_just_pressed("dash"):
 		try_dash(input)
 	tick(delta)
-	velocity = compute_velocity(input)
+	velocity = next_velocity(input, delta)
 	move_and_slide()
-	_animate(delta, input)
+	# The real speed, so he stands still instead of running into a wall.
+	visual.animate(delta, get_real_velocity(), input != Vector2.ZERO, facing, is_dashing())
 
 
 ## Starts a dash if the cooldown is over. Returns true if it dashed.
@@ -56,10 +62,8 @@ func try_dash(input: Vector2) -> bool:
 		facing = input.normalized()
 	_dash_left = dash_time
 	_cooldown_left = dash_cooldown
-	_ghost_timer = 0.0
-	if is_inside_tree() and dust:
-		dust.restart()
-		dust.emitting = true
+	if visual:
+		visual.start_dash()
 	dashed.emit()
 	return true
 
@@ -75,8 +79,7 @@ func tick(delta: float) -> void:
 	_cooldown_left = max(0.0, _cooldown_left - delta)
 
 
-## Works out how fast and which way to move. No physics here, so tests
-## can call it directly.
+## The speed he is aiming for. No physics here, so tests can call it directly.
 func compute_velocity(input: Vector2) -> Vector2:
 	if is_dashing():
 		return facing * dash_speed
@@ -87,6 +90,24 @@ func compute_velocity(input: Vector2) -> Vector2:
 	if input != Vector2.ZERO:
 		facing = input.normalized()
 	return input * walk_speed
+
+
+## The speed for this frame: dashes and attack steps are exact, everything
+## else eases toward compute_velocity so he has some weight.
+func next_velocity(input: Vector2, delta: float) -> Vector2:
+	var goal := compute_velocity(input)
+	var from := velocity
+	if _was_dashing and not is_dashing():
+		from = from.limit_length(DASH_EXIT_SPEED)
+	if _was_lunging and not is_lunging():
+		from = Vector2.ZERO  # an attack step covers its distance, no more
+	_was_dashing = is_dashing()
+	_was_lunging = is_lunging()
+	if is_dashing() or is_lunging():
+		return goal
+	if current_pose() != "":
+		goal *= STRIKE_SHARE
+	return from.move_toward(goal, (FRICTION if goal == Vector2.ZERO else ACCEL) * delta)
 
 
 ## A quick step forward with an attack: `distance` world pixels along
@@ -102,79 +123,15 @@ func is_lunging() -> bool:
 	return _lunge_left > 0.0
 
 
-## Strikes a martial arts pose ("strike_a", "strike_b", "raise", "slam")
-## for `seconds`, facing `dir`.
-func play_pose(pose: String, dir: Vector2, seconds := 0.22) -> void:
-	if not POSES.has(pose):
+## Strikes a martial arts pose (see PlayerVisual.POSES) toward `dir`. He is
+## committed to it for `seconds`; the hands leave streaks of `color`.
+func play_pose(pose: String, dir: Vector2, seconds := 0.22, color := Color.TRANSPARENT) -> void:
+	if not visual.strike(pose, dir, seconds, color):
 		return
-	_pose_col = POSES[pose]
-	_pose_left = seconds
 	if dir != Vector2.ZERO:
 		facing = dir.normalized()
 
 
+## The pose he is committed to right now ("" if none).
 func current_pose() -> String:
-	if _pose_left <= 0.0:
-		return ""
-	return POSES.find_key(_pose_col)
-
-
-## Which sheet row to use for a direction. Sideways wins only when the
-## direction is clearly more sideways than up/down.
-static func facing_row(dir: Vector2) -> int:
-	if absf(dir.x) > absf(dir.y) * 1.1:
-		return Facing.SIDE
-	return Facing.UP if dir.y < 0.0 else Facing.DOWN
-
-
-func _animate(delta: float, input: Vector2) -> void:
-	var row := facing_row(facing)
-	sprite.flip_h = row == Facing.SIDE and facing.x < 0.0
-	var col := 0
-	if input != Vector2.ZERO or is_dashing():
-		_anim_time += delta * (14.0 if is_dashing() else 9.0)
-		col = 1 + int(_anim_time) % 4
-		# A puff of dust on each footfall.
-		if col != _step_index and (col == 1 or col == 3) and not is_dashing():
-			_puff()
-		_step_index = col
-	else:
-		_anim_time = 0.0
-		_step_index = -1
-	if _pose_left > 0.0:
-		_pose_left -= delta
-		col = _pose_col
-	sprite.frame = row * SHEET_COLS + col
-	sprite.modulate = Color(1.25, 1.25, 1.2) if is_dashing() else Color.WHITE
-	if is_dashing():
-		_ghost_timer -= delta
-		if _ghost_timer <= 0.0:
-			_ghost_timer = 0.03
-			_spawn_ghost()
-
-
-func _puff() -> void:
-	if dust and not dust.emitting:
-		dust.amount = 3
-		dust.restart()
-
-
-## Leaves a fading teal copy of the sprite behind (dash afterimage).
-func _spawn_ghost() -> void:
-	var parent := get_parent()
-	if parent == null:
-		return
-	var g := Sprite2D.new()
-	g.texture = sprite.texture
-	g.hframes = sprite.hframes
-	g.vframes = sprite.vframes
-	g.frame = sprite.frame
-	g.flip_h = sprite.flip_h
-	g.offset = sprite.offset
-	g.global_position = global_position
-	g.modulate = Color(0.55, 1.0, 0.85, 0.6)
-	g.z_index = -1
-	parent.add_child(g)
-	var tw := g.create_tween()
-	tw.tween_property(g, "modulate:a", 0.0, 0.22)
-	tw.tween_callback(g.queue_free)
+	return visual.committed_pose()

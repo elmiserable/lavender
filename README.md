@@ -15,7 +15,13 @@ and GDScript.
   on impact and stays inside the map (`scripts/camera_rig.gd`).
 - Depth effects: objects sort by height on screen, soft shadows, trees that
   turn see-through when you walk behind them, wind sway, drifting cloud shadows.
-- A player who walks in 8 directions and can **dash** (short burst of speed with a cooldown).
+- A player with a real skeleton under the pixels: `tools/art/rig.py` turns
+  poses into pixel art from any angle, `tools/art/character.py` holds his
+  face and poses. He turns through 8 directions, walks, runs, skids to a
+  stop, breathes, blinks, and keeps his guard up for a moment after a fight.
+  Movement (`scripts/player.gd`) eases in and out; `scripts/player_visual.gd`
+  picks the animation, with steps matched to the ground covered.
+- A **dash** (short burst of speed with a cooldown).
 - **Combat prototype** (element idea): four stances, earth, water, fire
   and air, that you switch between. Each stance gets three attacks: light,
   AoE and heavy.
@@ -42,8 +48,9 @@ and GDScript.
   creatures slide back, dummies rock back on their post). Hits freeze the
   game for a split second (hit-stop) and nudge the camera.
 - Hit feedback: the character strikes martial arts poses (alternating
-  punches, a low crouch for the combo finisher and the slam, both arms up to
-  lift rocks by mind). Every swing whooshes, every hit has its element's
+  palm strikes, a double palm for the combo finisher, a fist to the ground for
+  the slam, both arms up to lift rocks by mind), and his hands leave streaks
+  in the element's colour. Every swing whooshes, every hit has its element's
   sound (earth crunch, water splash, fire crackle, air gust; big hits add a
   deep boom), and an attack with no element nearby fizzles. Hit Hush squash
   flat, lean away from the blow, stop for a moment and spray dust out of
@@ -51,11 +58,14 @@ and GDScript.
 - Controls (all three work at once, the game follows whatever you touch last):
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click.
-    Stance: 1-4, Q / E or the mouse wheel. Space to dash.
-  - Controller: left stick to move, right stick to aim (light aim assist).
+    Stance: 1-4, Q / E or the mouse wheel. Space to dash,
+    hold C to walk.
+  - Controller: left stick to move (tilt a little to
+    walk), right stick to aim (light aim assist).
     Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down
     earth, left water, right fire, up air) or LB / RB. A to dash.
-  - Touch: left half of the screen is a joystick. Bottom right: LIGHT,
+  - Touch: left half of the screen is a joystick (drag a little to
+    walk). Bottom right: LIGHT,
     HEAVY (tap = the way you face with aim assist, or drag out to aim and
     let go) and AOE; stance buttons up the right edge; DASH.
     Always landscape: held upright, the game is drawn sideways, and on Android

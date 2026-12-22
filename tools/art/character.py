@@ -1,247 +1,291 @@
-"""The player character, 16x24 per frame, seen from the front-top (3/4 view).
+"""The player character: his face, his poses and his animations.
 
-Sheet layout (player.png): 9 columns x 3 rows.
-  rows:    0 = facing down, 1 = facing up, 2 = facing right (left is mirrored)
-  columns: 0 = idle, 1..4 = walk cycle,
-           5..8 = martial arts poses: 5 = strike with the near hand,
-           6 = strike with the other hand, 7 = both arms raised (lifting
-           and throwing by mind), 8 = low crouch, fists to the ground (slam)
-Heads and bodies are drawn from small text pictures; legs and arms are
-placed by code so every walk frame stays consistent.
-"""
+rig.py turns poses into pictures. This file holds what is particular to him:
+the head, drawn by hand for each direction, and the poses that make up every
+animation. It writes two files that belong together:
+  art/player.png             one row per direction, one column per frame
+  scripts/player_frames.gd   which columns belong to which animation, how
+                             long frames last, and where the hands are
+Rows: 0 = down, 1 = down-right, 2 = right, 3 = up-right, 4 = up. The game
+mirrors 1..3 for the left side."""
 
-from pixel import PAL, canvas, from_ascii, outline, paste, save
+import math
+import os
 
-FW, FH = 16, 24
+from pixel import PAL, canvas, from_ascii, save
+from rig import FH, FW, GROUND, REST, mix, pose, render
 
+ANGLES = (0, 45, 90, 135, 180)
+
+# Brown hair, teal tunic: nothing lavender on him, that colour is the Hush.
 KEYS = {
-    # Brown hair: nothing lavender on the player, that colour is the Hush.
-    "H": PAL["k1"], "h": PAL["k0"], "k": PAL["k2"], "K": PAL["k3"],
-    "S": PAL["sk2"], "s": PAL["sk1"], "L": PAL["sk3"],
-    "E": PAL["ink"], "b": PAL["pink"],
-    "T": PAL["teal2"], "t": PAL["teal1"], "U": PAL["teal3"], "D": PAL["teal0"],
-    "B": PAL["k1"], "Y": PAL["yel0"],
+    "h": PAL["k0"], "H": PAL["k1"], "k": PAL["k2"], "K": PAL["k3"],
+    "S": PAL["sk2"], "s": PAL["sk1"], "L": PAL["sk3"], "d": PAL["sk0"],
+    "E": PAL["ink"], "c": PAL["sk1"],
+}
+# E = open eye, c = the lid when the eye is closed.
+HEADS = {
+    0: [
+        "..kkHk..",
+        ".kKKkkH.",
+        "HKkkkHkH",
+        "HkHkHHkh",
+        "HSHSSHSh",
+        "hSESSESh",
+        ".SLSSSs.",
+        "..sSSs..",
+    ],
+    45: [
+        "..kkHk..",
+        ".kKKkkH.",
+        "HKkkkkHk",
+        "HkkHkHkH",
+        "hHkHSSHS",
+        "hHSESSES",
+        ".hsSSLSS",
+        "...sSSs.",
+    ],
+    90: [
+        "..kkkH..",
+        ".kKKkkkH",
+        "HKkkkHkH",
+        "HkkHkkHk",
+        "hHkHHSSH",
+        "hHHSSSE.",
+        ".hHsSLSS",
+        "...sSSs.",
+    ],
+    135: [
+        "..kkkH..",
+        ".kKKkkH.",
+        "HKkkkkkH",
+        "HkkHkkHk",
+        "HkHkkHkH",
+        "hHkHkHsS",
+        ".hHhHHs.",
+        "..hHsh..",
+    ],
+    180: [
+        "..kkkH..",
+        ".kKKkkH.",
+        "HKkHkkkH",
+        "HkkkHkHk",
+        "HHkHkkHH",
+        "hHkHkHHh",
+        ".hHhHHh.",
+        "..hHHh..",
+    ],
 }
 
-HEAD_DOWN = [
-    ".....hHHHHh.....",
-    "....HHkKkHHh....",
-    "...HHkKkHHHHh...",
-    "...HkHHHHHHHh...",
-    "...HHSHHHSHHh...",
-    "...hSLLSSSSSh...",
-    "...hSESSSSESh...",
-    "...hSESSSSEsh...",
-    "....sbSSSSbs....",
-    ".....ssSSss.....",
-]
-HEAD_UP = [
-    ".....hHHHHh.....",
-    "....HHkKkHHh....",
-    "...HHkKkHHHHh...",
-    "...HkHHHHHHHh...",
-    "...HkHHHHHHHh...",
-    "...hHHHHHHHHh...",
-    "...hHHHHHHHhh...",
-    "...hhHHHHHHhh...",
-    "....hhHHHHhh....",
-    ".....sSSSSs.....",
-]
-HEAD_SIDE = [
-    ".....hHHHHH.....",
-    "....hHkKkHHH....",
-    "...hHkKkHHHHH...",
-    "...hHHHHHHHHHh..",
-    "...hHHHHHHSHHh..",
-    "...hHHHHSSLSS...",
-    "...hHHHSSSSES...",
-    "...hhHHsSSSESS..",
-    "....hHHsSSSSs...",
-    ".....hhssSSs....",
-]
-TORSO_DOWN = [
-    "....UTTTTTTt....",
-    "....UTTYTTTt....",
-    "....UTTTTTTt....",
-    "....UTTTTTTt....",
-    "....BBBBBBBB....",
-    "....TTTTTTTt....",
-]
-TORSO_UP = [
-    "....TTTTTTTt....",
-    "....UTTTTTTt....",
-    "....UTTTTTTt....",
-    "....UTTTTTTt....",
-    "....BBBBBBBB....",
-    "....TTTTTTTt....",
-]
-TORSO_SIDE = [
-    ".....UTTTTt.....",
-    ".....UTTTTt.....",
-    ".....UTTTTt.....",
-    ".....UTTTTt.....",
-    ".....BBBBBB.....",
-    ".....TTTTTt.....",
-]
+
+def head(deg, eyes):
+    rows = HEADS[deg]
+    if not eyes:
+        rows = [r.replace("E", "c") for r in rows]
+    return from_ascii(rows, KEYS), (3.5, 4.0)
 
 
-def _leg(img, x, top, lifted, dark=False):
-    """3px wide leg: trousers then a boot. lifted = drawn 1px higher."""
-    y0 = top - (1 if lifted else 0)
-    pants = PAL["k1"] if not dark else PAL["k0"]
-    boot = PAL["k3"] if not dark else PAL["k2"]
-    for y in range(y0, y0 + 3):
-        for i in range(3):
-            img[y, x + i] = pants if i < 2 else PAL["k0"]
-    for y in range(y0 + 3, y0 + 5):
-        for i in range(3):
-            img[y, x + i] = boot if (y == y0 + 3 and i < 2) else (PAL["k2"] if not dark else PAL["k1"])
+# --- Moving -----------------------------------------------------------------
+
+def _foot(phase, reach, duty, lift, r):
+    """Where a foot is in its step. It stays planted for `duty` of the cycle,
+    sliding back at exactly walking speed, then swings through the air."""
+    phase %= 1.0
+    if phase < duty:
+        t = phase / duty
+        heel = 18 * max(0, 1 - t * 4)
+        toe = -38 * max(0, (t - 0.72) / 0.28)
+        return (reach * (1 - 2 * t), r, 1.6 * max(0, (t - 0.72) / 0.28), heel + toe)
+    t = (phase - duty) / (1 - duty)
+    ease = t * t * (3 - 2 * t)
+    return (reach * (2 * ease - 1), r, lift * math.sin(math.pi * min(1, t * 0.9 + 0.1)) + 1.2 * (1 - t),
+            -45 * (1 - t) + 18 * t)
 
 
-def _arm(img, x, top, drop, skin_side=False):
-    """Sleeve with a hand at the end. drop moves the hand down (swing)."""
-    for y in range(top, top + 4 + drop):
-        img[y, x] = PAL["teal0"] if not skin_side else PAL["teal1"]
-    img[top + 4 + drop, x] = PAL["sk1"] if not skin_side else PAL["sk2"]
+# How far a planted foot slides back (each way) and how much of the cycle it
+# stays down. The game steps through the frames by distance walked, using
+# WALK_CYCLE and RUN_CYCLE, so feet grip the ground at any speed.
+WALK_REACH, WALK_DUTY = 6.5, 0.58
+RUN_REACH, RUN_DUTY = 8.0, 0.36
 
 
-def frame(direction, step):
-    img = canvas(FW, FH)
-    # step: 0 idle, 1 left foot up, 2 pass, 3 right foot up, 4 pass
-    bob = 1 if step in (2, 4) else 0
-    leg_top = 18
-    if direction in ("down", "up"):
-        _leg(img, 5, leg_top, step == 1)
-        _leg(img, 8, leg_top, step == 3)
-        torso = TORSO_DOWN if direction == "down" else TORSO_UP
-        head = HEAD_DOWN if direction == "down" else HEAD_UP
-        swing_l = {0: 0, 1: -1, 2: 0, 3: 1, 4: 0}[step]
-        _arm(img, 3, 13 + bob, max(0, swing_l), skin_side=True)
-        _arm(img, 12, 13 + bob, max(0, -swing_l))
-        paste(img, from_ascii(torso, KEYS), 0, 12 + bob)
-        paste(img, from_ascii(head, KEYS), 0, 2 + bob)
-    else:
-        stride = {0: 0, 1: 2, 2: 0, 3: -2, 4: 0}[step]
-        _leg(img, 6 - stride // 2, leg_top, step == 3, dark=True)   # far leg
-        _leg(img, 7 + stride // 2, leg_top, step == 1)            # near leg
-        paste(img, from_ascii(TORSO_SIDE, KEYS), 0, 12 + bob)
-        paste(img, from_ascii(HEAD_SIDE, KEYS), 0, 2 + bob)
-        # Near arm swings opposite the near leg.
-        ax = 7 - stride // 2
-        for y in range(13 + bob, 17 + bob):
-            img[y, ax] = PAL["teal1"]
-            img[y, ax + 1] = PAL["teal2"]
-        img[17 + bob, ax] = PAL["sk1"]
-        img[17 + bob, ax + 1] = PAL["sk2"]
-    return outline(img)
+def walk(i, n=8):
+    p = i / n
+    s = math.cos(2 * math.pi * p)  # +1: left foot in front
+    bob = -0.9 * math.cos(4 * math.pi * p)
+    return pose(hip=(0, 0.5 * math.sin(2 * math.pi * p), bob - 0.5), lean=5, twist=9 * s, hipyaw=-7 * s,
+                lf=_foot(p, WALK_REACH, WALK_DUTY, 2.2, -1.8),
+                rf=_foot(p + 0.5, WALK_REACH, WALK_DUTY, 2.2, 1.8),
+                lh=(1 - 4.2 * s, -5, -9.2 + 0.7 * abs(s)), rh=(1 + 4.2 * s, 5, -9.2 + 0.7 * abs(s)),
+                sway=(-1.2 - 0.8 * s, 0.4))
 
 
-POSES = ("strike_a", "strike_b", "raise", "slam")
+def run(i, n=8):
+    p = i / n
+    s = math.cos(2 * math.pi * (p - 0.04))
+    # Lowest just after a foot lands, highest in the air between steps.
+    bob = -1.5 * math.cos(4 * math.pi * (p - 0.13))
+    return pose(hip=(0.4, 0, bob - 1.0), lean=17, twist=20 * s, hipyaw=-13 * s,
+                lf=_foot(p, RUN_REACH, RUN_DUTY, 6.2, -1.3),
+                rf=_foot(p + 0.5, RUN_REACH, RUN_DUTY, 6.2, 1.3),
+                lh=(1.2 - 5.8 * s, -4.4 + 1.2 * max(0, -s), -5.6 + 2.4 * max(0, -s)),
+                rh=(1.2 + 5.8 * s, 4.4 - 1.2 * max(0, s), -5.6 + 2.4 * max(0, s)),
+                head=(-0.6, 0, 0), sway=(-3.4 - 0.7 * math.cos(4 * math.pi * p), 1.6 + math.sin(4 * math.pi * p)))
 
 
-def _px(img, x, y, c):
-    if 0 <= x < FW and 0 <= y < FH:
-        img[y, x] = c
+def idle(i, n=6):
+    b = math.sin(2 * math.pi * i / n)
+    return pose(hip=(0, 0.25, -0.35 + 0.3 * b), lean=2 - b,
+                lh=(1.3, -5.3 - 0.2 * b, -9.5 + 0.35 * b), rh=(1.0, 5.3 + 0.2 * b, -9.5 + 0.35 * b),
+                head=(0, 0, 0.25 * b), sway=(0.35 * b, 0))
 
 
-def _sleeve(img, pts, near=True):
-    """A 1px arm along a list of points, ending in a hand."""
-    for (x, y) in pts[:-1]:
-        _px(img, x, y, PAL["teal1"] if near else PAL["teal0"])
-    x, y = pts[-1]
-    _px(img, x, y, PAL["sk2"] if near else PAL["sk1"])
+# --- Fighting ---------------------------------------------------------------
+# Side-on stance, left foot forward, weight low, open guard.
+
+GUARD = pose(hip=(0, 0, -2.4), lean=7, twist=-22, hipyaw=-20,
+             lf=(4.6, -2.4, 0, 0), rf=(-4.6, 2.9, 0, 0),
+             lh=(6.6, -2.2, -1.6), rh=(3.4, 2.6, -4.6))
 
 
-def _line(x0, y0, x1, y1):
-    n = max(abs(x1 - x0), abs(y1 - y0))
-    return [(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)) for i in range(n + 1)]
+def guard(i, n=4):
+    b = math.sin(2 * math.pi * i / n)
+    return pose(GUARD, hip=(0, 0, -2.4 + 0.45 * b), lh=(6.6, -2.2, -1.6 + 0.4 * b),
+                rh=(3.4, 2.6, -4.6 + 0.4 * b), sway=(0.4 * b, 0))
 
 
-def _fist(img, x, y, near=True):
-    """A 2x2 fist with its own dark rim, so it reads even over the body."""
-    for dx in range(-1, 3):
-        for dy in range(-1, 3):
-            if dx in (-1, 2) or dy in (-1, 2):
-                if not (dx in (-1, 2) and dy in (-1, 2)):
-                    _px(img, x + dx, y + dy, PAL["ink"])
-    for dx in range(2):
-        for dy in range(2):
-            _px(img, x + dx, y + dy, PAL["sk3"] if (near and dx == 0 and dy == 0) else PAL["sk2"])
+# Right palm: hips and shoulders whip round, back heel lifts.
+PALM_WIND = pose(GUARD, hip=(-0.6, 0, -2.8), lean=2, twist=-42, hipyaw=-30,
+                 lh=(7, -1.5, -2), rh=(-2.4, 5, -4.2), sway=(1, 0))
+PALM_HIT = pose(GUARD, hip=(3.2, 0, -3.8), lean=17, twist=46, hipyaw=30,
+                lf=(7.6, -2.2, 0, 0), rf=(-6.4, 2.4, 1.0, -30),
+                lh=(-1.4, -4.6, -4.4), rh=(13, 1.0, -0.8), sway=(-3.4, 1.6))
+# Left palm: steps through onto the right foot.
+BACK_WIND = pose(GUARD, hip=(0, 0, -2.8), lean=5, twist=40, hipyaw=24,
+                 lf=(2, -2.4, 0, 0), rf=(-2, 2.6, 0.8, -12),
+                 lh=(-2.4, -5, -4), rh=(7, 1.5, -2), sway=(1, 0))
+BACK_HIT = pose(GUARD, hip=(3.2, 0, -3.8), lean=17, twist=-46, hipyaw=-30,
+                lf=(-6.4, -2.4, 1.0, -30), rf=(7.6, 2.2, 0, 0),
+                lh=(13, -1.0, -0.8), rh=(-1.4, 4.6, -4.4), sway=(-3.4, 1.6))
+# Finisher: both palms from the hip, deep lunge.
+BURST_WIND = pose(GUARD, hip=(-1.6, 0, -4.4), lean=-3, twist=-30, hipyaw=-20,
+                  lf=(4.4, -2.8, 0, 0), rf=(-4, 3.2, 0, 0),
+                  lh=(-0.5, 2.0, -6.2), rh=(-2.5, 5, -6.6), sway=(1.5, 0))
+BURST_HIT = pose(GUARD, hip=(4.2, 0, -5.4), lean=24, twist=0, hipyaw=0,
+                 lf=(9, -2.6, 0, 0), rf=(-7.4, 3, 1.0, -30),
+                 lh=(10.6, -3, 0.6), rh=(10.6, 3, -0.8), sway=(-4.4, 2.6))
+# Slam: up on the toes, then a fist driven into the ground.
+SLAM_WIND = pose(hip=(0, 0, 0.6), lean=-9, twist=-24, hipyaw=-10,
+                 lf=(2.4, -2.8, 1.6, -30), rf=(-2, 2.8, 1.2, -32),
+                 lh=(3.4, -6.4, 4), rh=(-0.6, 6, 9), sway=(0.6, 1.4))
+SLAM_HIT = pose(hip=(-0.6, 0, -8.6), lean=44, twist=26, hipyaw=6,
+                lf=(5.6, -4, 0, 0), rf=(-6.2, 3.8, 1.4, -38),
+                lh=(0.4, -8.2, -5.4), rh=(4.6, 1.6, -10.4), head=(0.5, 0, -0.4), sway=(-2, 4.6))
+# Lifting by mind: sink and scoop, haul both hands up, then fling forward.
+LIFT_WIND = pose(hip=(0, 0, -4.8), lean=16, twist=0, hipyaw=0,
+                 lf=(3, -4, 0, 0), rf=(-2.6, 4, 0, 0),
+                 lh=(4.4, -5.8, -7.6), rh=(4.4, 5.8, -7.6), sway=(0.5, 0))
+LIFT_UP = pose(hip=(-0.6, 0, -1.4), lean=-8, twist=0, hipyaw=0,
+               lf=(3.4, -3.8, 0, 0), rf=(-3, 3.8, 0, 0),
+               lh=(4, -8, 7.2), rh=(4, 8, 7.2), head=(-0.5, 0, 0.3), sway=(1.4, 1.4))
+LIFT_THROW = pose(hip=(3, 0, -3.8), lean=20, twist=16, hipyaw=8,
+                  lf=(7.4, -3, 0, 0), rf=(-5.8, 3, 1.0, -28),
+                  lh=(8.6, -3.8, -0.4), rh=(11.4, 1.8, 1.2), sway=(-3.6, 2))
 
 
-def _bright_arm(img, pts):
-    """An arm drawn across the body: lighter sleeve with a dark edge below."""
-    for (x, y) in pts:
-        _px(img, x, y + 1, PAL["teal0"])
-    for (x, y) in pts:
-        _px(img, x, y, PAL["teal3"])
+def _settle(p, t):
+    """On the way from a finished move back to the guard."""
+    return mix(p, GUARD, t)
 
 
-def pose(direction, name):
-    """Martial arts poses: wide stance, body sunk low, arms doing the work."""
-    img = canvas(FW, FH)
-    low = 2 if name == "slam" else 1  # how far the body sinks into the stance
-    leg_top = 18
-    if direction in ("down", "up"):
-        spread = 3 if name == "slam" else 2
-        _leg(img, 5 - spread, leg_top, False)
-        _leg(img, 8 + spread, leg_top, False)
-        torso = TORSO_DOWN if direction == "down" else TORSO_UP
-        head = HEAD_DOWN if direction == "down" else HEAD_UP
-        paste(img, from_ascii(torso, KEYS), 0, 12 + low)
-        paste(img, from_ascii(head, KEYS), 0, 2 + low)
-        if name in ("strike_a", "strike_b"):
-            right = name == "strike_b"
-            sx = 12 if right else 3
-            fx = 9 if right else 5
-            # Striking arm crosses in front of the body, fist forward-low.
-            _bright_arm(img, _line(sx, 13 + low, fx + (0 if right else 1), 17 + low))
-            _fist(img, fx, 17 + low)
-            # Guard hand up at the chest on the other side.
-            gx = 3 if right else 12
-            _sleeve(img, [(gx, 13 + low), (gx, 14 + low)], near=False)
-        elif name == "raise":
-            # Both arms up past the head, palms open to the sky.
-            _sleeve(img, _line(2, 13 + low, 1, 2 + low))
-            _sleeve(img, _line(13, 13 + low, 14, 2 + low))
-            _px(img, 0, 1 + low, PAL["sk2"])
-            _px(img, 15, 1 + low, PAL["sk2"])
-        elif name == "slam":
-            _sleeve(img, _line(3, 13 + low, 2, 20))
-            _sleeve(img, _line(12, 13 + low, 13, 20))
-            _fist(img, 1, 21)
-            _fist(img, 13, 21)
-    else:
-        # Facing right. Back leg far behind, front leg planted forward.
-        _leg(img, 3, leg_top, False, dark=True)
-        _leg(img, 10, leg_top, False)
-        lean = 1 if name in ("strike_a", "strike_b") else 0
-        if name == "strike_b":
-            # Far arm drives forward (behind the body).
-            _sleeve(img, _line(8, 14 + low, 13, 14 + low), near=False)
-        if name == "raise":
-            _sleeve(img, _line(8, 14 + low, 13, 6 + low), near=False)
-        paste(img, from_ascii(TORSO_SIDE, KEYS), lean, 12 + low)
-        paste(img, from_ascii(HEAD_SIDE, KEYS), lean, 2 + low)
-        if name == "strike_a":
-            _bright_arm(img, _line(8, 14 + low, 13, 14 + low))
-            _fist(img, 14, 14 + low)
-        elif name == "strike_b":
-            _fist(img, 14, 13 + low, near=False)
-            _sleeve(img, _line(8, 14 + low, 7, 16 + low))  # near hand guards
-        elif name == "raise":
-            _bright_arm(img, _line(9, 14 + low, 14, 9 + low))
-            _fist(img, 14, 7 + low)
-        elif name == "slam":
-            _bright_arm(img, _line(9, 15 + low, 13, 19))
-            _fist(img, 14, 20)
-    return outline(img)
+def _push(p, f):
+    """The same pose carried a little further, so a held hit never freezes."""
+    h = p["hip"]
+    return pose(p, hip=(h[0] + f, h[1], h[2] - f * 0.4), sway=(p["sway"][0] * 0.45, p["sway"][1] * 0.3))
+
+
+# --- Dashing and stopping ---------------------------------------------------
+
+DASH = pose(hip=(2, 0, -5.4), lean=52, twist=14, hipyaw=6,
+            lf=(6.6, -1.8, 1.2, 8), rf=(-10.4, 1.8, 3.4, -58),
+            lh=(-6.4, -4.4, -2), rh=(-5.2, 4.6, -3.4), head=(-0.8, 0, -0.2), sway=(-5.4, 4))
+DASH_IN = mix(run(0), DASH, 0.6)
+SKID = pose(hip=(-2.6, 0, -3.8), lean=-9, twist=-14, hipyaw=-14,
+            lf=(5.6, -2.6, 0, 14), rf=(-2.6, 3, 0, 0),
+            lh=(4.6, -6.4, -4.4), rh=(-1.4, 7, -5), sway=(3, 1.8))
+STOP = pose(hip=(-0.9, 0, -1.7), lean=-3, twist=-6, hipyaw=-8,
+            lf=(3.2, -2.4, 0, 0), rf=(-1.6, 2.5, 0, 0),
+            lh=(2.4, -5.6, -8.4), rh=(0.6, 5.8, -8.4), sway=(1.8, 0.6))
+
+# name: (frames, seconds each frame lasts, loops). Hits land on the button
+# press, so each strike has one short wind-up frame and is out on the second.
+ANIMS = {
+    "idle": ([idle(i) for i in range(6)], [0.2] * 6, True),
+    "blink": ([pose(idle(i), eyes=0) for i in range(6)], [0.2] * 6, True),
+    "walk": ([walk(i) for i in range(8)], [0.08] * 8, True),
+    "run": ([run(i) for i in range(8)], [0.07] * 8, True),
+    "stop": ([STOP, mix(STOP, REST, 0.6)], [0.07, 0.07], False),
+    "dash": ([DASH_IN, DASH, _push(DASH, 0.8)], [0.03, 0.06, 0.06], False),
+    "skid": ([SKID, mix(SKID, STOP, 0.6), mix(STOP, REST, 0.5)], [0.08, 0.06, 0.06], False),
+    "guard": ([guard(i) for i in range(4)], [0.18] * 4, True),
+    "strike_a": ([PALM_WIND, PALM_HIT, _push(PALM_HIT, 0.7), _settle(PALM_HIT, 0.45), _settle(PALM_HIT, 0.85)],
+                 [0.03, 0.08, 0.08, 0.06, 0.06], False),
+    "strike_b": ([BACK_WIND, BACK_HIT, _push(BACK_HIT, 0.7), _settle(BACK_HIT, 0.45), _settle(BACK_HIT, 0.85)],
+                 [0.03, 0.08, 0.08, 0.06, 0.06], False),
+    "burst": ([BURST_WIND, BURST_HIT, _push(BURST_HIT, 0.9), _push(BURST_HIT, 0.4), _settle(BURST_HIT, 0.45),
+               _settle(BURST_HIT, 0.85)], [0.04, 0.09, 0.1, 0.09, 0.07, 0.07], False),
+    "slam": ([SLAM_WIND, SLAM_HIT, _push(SLAM_HIT, 0.6), SLAM_HIT, _settle(SLAM_HIT, 0.4),
+              _settle(SLAM_HIT, 0.8)], [0.04, 0.09, 0.12, 0.1, 0.08, 0.08], False),
+    "raise": ([LIFT_WIND, LIFT_UP, _push(LIFT_UP, -0.4), LIFT_THROW, _push(LIFT_THROW, 0.7),
+               _settle(LIFT_THROW, 0.5), _settle(LIFT_THROW, 0.85)],
+              [0.04, 0.07, 0.07, 0.08, 0.08, 0.06, 0.06], False),
+}
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "player_frames.gd")
+
+
+def _write_table(cols, hands):
+    lines = [
+        "class_name PlayerFrames",
+        "extends RefCounted",
+        "## Made by tools/art/character.py together with art/player.png. Don't edit",
+        "## by hand: change the poses there and run tools/art/build_all.py.",
+        "",
+        f"const COLS := {cols}",
+        f"const ROWS := {len(ANGLES)}",
+        f"const SIZE := Vector2i({FW}, {FH})",
+        "## Row of the ground line inside a frame.",
+        f"const GROUND := {GROUND}",
+        "## Pixels travelled in one full walk or run cycle (two steps).",
+        f"const WALK_CYCLE := {2 * WALK_REACH / WALK_DUTY:.1f}",
+        f"const RUN_CYCLE := {2 * RUN_REACH / RUN_DUTY:.1f}",
+        "",
+        "## first = first column, times = seconds each frame lasts.",
+        "const ANIMS := {",
+    ]
+    col = 0
+    for name, (frames, times, loop) in ANIMS.items():
+        lines.append(f'\t"{name}": {{"first": {col}, "times": {times}, "loop": {str(loop).lower()}}},')
+        col += len(frames)
+    lines += ["}", "", "## Where the hands are, from the feet: [row][column] = left x, y, right x, y.",
+              "const HANDS := ["]
+    for row in hands:
+        flat = ", ".join(f"[{l[0]}, {l[1]}, {r[0]}, {r[1]}]" for l, r in row)
+        lines.append(f"\t[{flat}],")
+    lines += ["]", ""]
+    with open(SCRIPT, "w") as fh:
+        fh.write("\n".join(lines))
 
 
 def build(out_dir):
-    sheet = canvas(FW * 9, FH * 3)
-    for row, d in enumerate(("down", "up", "side")):
-        for col in range(9):
-            f = frame(d, col) if col < 5 else pose(d, POSES[col - 5])
-            sheet[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW] = f
+    poses = [p for frames, times, _ in ANIMS.values() for p, _t in zip(frames, times, strict=True)]
+    sheet = canvas(FW * len(poses), FH * len(ANGLES))
+    hands = []
+    for row, deg in enumerate(ANGLES):
+        hands.append([])
+        for col, p in enumerate(poses):
+            img, h = render(p, deg, head)
+            sheet[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW] = img
+            hands[-1].append(h)
     save(sheet, f"{out_dir}/player.png")
+    _write_table(len(poses), hands)

@@ -223,7 +223,7 @@ func test_boulder_flies_from_where_it_lies():
 		if n is Projectile:
 			proj = n
 	assert_not_null(proj)
-	assert_lt(proj.position.distance_to(b.position + PlayerCombat.BODY_OFFSET), 1.0,
+	assert_lt(proj.position.distance_to(b.position + PlayerCombat.ROCK_OFFSET), 1.0,
 		"starts at the boulder, not at the player")
 	var to_dummy := (d.hit_center() - proj.position).normalized()
 	assert_almost_eq(proj.velocity.normalized().angle_to(to_dummy), 0.0, 0.01, "flies at the dummy")
@@ -404,7 +404,7 @@ func test_attacks_strike_martial_arts_poses():
 	assert_eq(player.current_pose(), "strike_b", "the other hand")
 	_ready_again(combat)
 	combat.attack(Elements.LIGHT)
-	assert_eq(player.current_pose(), "slam", "finisher drops low")
+	assert_eq(player.current_pose(), "burst", "finisher: both palms")
 	_ready_again(combat)
 	combat.attack(Elements.HEAVY)
 	assert_eq(player.current_pose(), "raise", "lifting a rock by mind")
@@ -416,11 +416,17 @@ func test_attacks_strike_martial_arts_poses():
 func test_pose_shows_on_the_sprite_then_ends():
 	var player := _player_with_combat()
 	player.play_pose("raise", Vector2.RIGHT, 0.2)
-	player._animate(0.01, Vector2.ZERO)
-	assert_eq(player.sprite.frame % player.SHEET_COLS, player.POSES["raise"])
-	player._animate(0.3, Vector2.ZERO)
-	player._animate(0.01, Vector2.ZERO)
-	assert_eq(player.sprite.frame % player.SHEET_COLS, 0, "back to standing")
+	var visual: PlayerVisual = player.visual
+	visual.animate(0.01, Vector2.ZERO, false, player.facing, false)
+	assert_eq(visual.frame_coords.x, PlayerFrames.ANIMS["raise"]["first"])
+	assert_eq(player.current_pose(), "raise")
+	for i in 60:
+		visual.animate(0.016, Vector2.ZERO, false, player.facing, false)
+	assert_eq(player.current_pose(), "")
+	assert_eq(visual.anim, "guard", "keeps his guard up for a moment")
+	for i in 120:
+		visual.animate(0.016, Vector2.ZERO, false, player.facing, false)
+	assert_eq(visual.anim, "idle", "then relaxes")
 
 
 func test_hits_and_moves_make_sounds():

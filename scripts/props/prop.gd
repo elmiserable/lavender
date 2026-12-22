@@ -87,6 +87,6 @@ func _process(delta: float) -> void:
 	var rel := _player.global_position - global_position
 	# Check the player's middle, not their feet, so it fades as soon as
 	# the body disappears behind the leaves.
-	var behind := rel.y < 0.0 and _fade_rect.has_point(rel + Vector2(0, -10))
+	var behind := rel.y < 0.0 and _fade_rect.has_point(rel + Vector2(0, -16))
 	_alpha = move_toward(_alpha, 0.45 if behind else 1.0, delta * 4.0)
 	sprite.modulate.a = _alpha

@@ -308,9 +308,9 @@ def tuft():
 def house():
     """A small cottage seen from the front-top: stone footing, plaster and
     timber walls, a plum shingle roof, chimney, door and two windows."""
-    W, H = 96, 100
+    W, H = 96, 114
     img = canvas(W, H)
-    wall_top, wall_bot = 52, 92
+    wall_top, wall_bot = 52, 106
     # Stone footing.
     for y in range(wall_bot - 6, wall_bot):
         for x in range(6, 90):
@@ -329,34 +329,34 @@ def house():
     for y in range(wall_top, wall_top + 4):
         for x in range(8, 88):
             img[y, x] = PAL["c0"] if y < wall_top + 3 else PAL["c1"]
-    # Door.
-    for y in range(66, wall_bot - 4):
-        for x in range(40, 54):
+    # Door, a little taller than the player.
+    for y in range(64, wall_bot - 4):
+        for x in range(39, 55):
             c = PAL["k3"] if x < 47 else PAL["k2"]
-            if x in (40, 53) or y == 66:
+            if x in (39, 54) or y == 64:
                 c = PAL["k1"]
-            if (x - 40) % 4 == 0:
+            if (x - 39) % 4 == 0:
                 c = PAL["k2"]
             img[y, x] = c
-    img[78, 50] = img[78, 51] = PAL["yel"]
-    for x in range(38, 56):  # doorstep
+    img[84, 51] = img[84, 52] = PAL["yel"]
+    for x in range(37, 57):  # doorstep
         img[wall_bot - 4, x] = PAL["s4"]
         img[wall_bot - 3, x] = PAL["s3"]
         img[wall_bot - 2, x] = PAL["s2"]
     # Windows.
     for wx in (18, 64):
-        for y in range(62, 76):
+        for y in range(66, 82):
             for x in range(wx, wx + 14):
-                frame = x in (wx, wx + 13) or y in (62, 75) or x == wx + 6 or y == 68
-                d = (x - wx) - (y - 62)
-                glass = PAL["w3"] if 2 <= d <= 4 or d == 8 else PAL["w2"] if y < 69 else PAL["w1"]
+                frame = x in (wx, wx + 13) or y in (66, 81) or x == wx + 6 or y == 73
+                d = (x - wx) - (y - 66)
+                glass = PAL["w3"] if 2 <= d <= 4 or d == 8 else PAL["w2"] if y < 74 else PAL["w1"]
                 c = PAL["k2"] if frame else glass
                 img[y, x] = c
         for x in range(wx - 1, wx + 15):  # sill
-            img[76, x] = PAL["k4"]
-            img[77, x] = PAL["k2"]
+            img[82, x] = PAL["k4"]
+            img[83, x] = PAL["k2"]
         for x in range(wx, wx + 14):  # flower box
-            img[78, x] = PAL["v3"] if x % 3 else PAL["pink"]
+            img[84, x] = PAL["v3"] if x % 3 else PAL["pink"]
     # Roof: a big front slope with shingle rows, darker toward the eaves.
     roof_top, roof_bot = 6, wall_top + 4
     for y in range(roof_top, roof_bot):

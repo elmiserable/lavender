@@ -2,12 +2,13 @@ extends Node
 ## Sets up the game's controls when the game starts, and keeps track of
 ## which device the player is aiming with.
 ##
-## Keyboard + mouse: WASD or arrow keys to move, Space or Shift to dash,
+## Keyboard + mouse: WASD or arrow keys to run (hold C to walk), Space or
+##   Shift to dash,
 ##   the mouse aims. Attacks: light = left click or J, heavy = right click
 ##   or K, AoE = F or L (or middle click).
 ##   1-4 pick a stance (earth, water, fire, air); Q / E or the mouse wheel
 ##   step through them.
-## Gamepad: left stick to move, A / bottom button to dash, right stick aims.
+## Gamepad: left stick to move (tilt a little to walk), A / bottom button to dash, right stick aims.
 ##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
 ##   AoE = B / right face button.
 ##   D-pad picks a stance (down earth, left water, right fire, up air);
@@ -67,6 +68,10 @@ func _ready() -> void:
 	var btn := InputEventJoypadButton.new()
 	btn.button_index = JOY_BUTTON_A
 	InputMap.action_add_event("dash", btn)
+
+	# Hold to walk slowly. Sticks (gamepad and touch) do it by tilting less.
+	_ensure_action("walk")
+	_add_key("walk", KEY_C)
 
 	# Light attack.
 	_ensure_action("attack", 0.4)
