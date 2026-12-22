@@ -25,12 +25,10 @@ var _step_index := -1
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var dust: CPUParticles2D = $Dust
-@onready var light: PointLight2D = $Light
 
 
 func _ready() -> void:
 	add_to_group("player")
-	add_to_group("night_lights")
 
 
 func _physics_process(delta: float) -> void:
@@ -153,10 +151,3 @@ func _spawn_ghost() -> void:
 	var tw := g.create_tween()
 	tw.tween_property(g, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(g.queue_free)
-
-
-## Called by the day/night system: a small warm glow around the player at night.
-func set_darkness(d: float) -> void:
-	if light:
-		light.enabled = d > 0.05
-		light.energy = d * 0.55

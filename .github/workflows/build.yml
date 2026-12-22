@@ -84,9 +84,9 @@ jobs:
       - name: Export Windows and web builds
         run: |
           mkdir -p build/windows build/web
-          godot --headless --path . --export-release "Windows" build/windows/FarmRoguelite.exe
+          godot --headless --path . --export-release "Windows" build/windows/LavenderAndTheHush.exe
           godot --headless --path . --export-release "Web" build/web/index.html
-          test -f build/windows/FarmRoguelite.exe && test -f build/web/index.wasm
+          test -f build/windows/LavenderAndTheHush.exe && test -f build/web/index.wasm
 
       - name: Make the web build load faster
         run: |

@@ -1,6 +1,6 @@
 extends Node2D
-## Builds the farm: lays out the map (grass, pond, field, path), paints the
-## tile layers, then places trees, the house, fences, crops and so on.
+## Builds the world: lays out the map (grass, pond, path), paints the tile
+## layers, then places trees, the house, rocks and so on.
 ##
 ## Layer order, back to front:
 ##   Ground  - grass, plus invisible walls on water cells
@@ -187,10 +187,6 @@ static func generate_map(w: int, h: int, seed_value: int) -> Array:
 			for x in w:
 				if Vector2(x, y).distance_to(tp[0]) < tp[1] + rng.randf_range(-0.3, 0.3):
 					g[y][x] = Tile.WATER
-	# A tilled field to the right, south of the path.
-	for y in range(int(h * 0.6), int(h * 0.85)):
-		for x in range(int(w * 0.6), int(w * 0.85)):
-			g[y][x] = Tile.DIRT
 	# A stone path across the middle, with a branch up to the house door.
 	var path_y := h / 2
 	for x in range(1, w - 1):
@@ -234,35 +230,6 @@ static func plan_props(g: Array, seed_value: int) -> Array:
 	out.append({"kind": "crate", "pos": house_pos + Vector2(58, -2)})
 	out.append({"kind": "barrel", "pos": house_pos + Vector2(70, -6)})
 	out.append({"kind": "barrel", "pos": house_pos + Vector2(-58, -3)})
-
-	# The field: fence around it, lavender, cabbages and sprouts inside.
-	var fx0 := int(w * 0.6)
-	var fx1 := int(w * 0.85)
-	var fy0 := int(h * 0.6)
-	var fy1 := int(h * 0.85)
-	var gate := [fx0 + 5, fx0 + 6]
-	for x in range(fx0 - 1, fx1):
-		if x not in gate:
-			out.append({"kind": "fence_h", "pos": center.call(Vector2i(x, fy0 - 1))})
-		out.append({"kind": "fence_h", "pos": center.call(Vector2i(x, fy1))})
-	out.append({"kind": "fence_post", "pos": center.call(Vector2i(fx1, fy0 - 1))})
-	out.append({"kind": "fence_post", "pos": center.call(Vector2i(gate[0], fy0 - 1))})
-	for y in range(fy0, fy1 + 1):
-		out.append({"kind": "fence_v", "pos": center.call(Vector2i(fx0 - 1, y))})
-		out.append({"kind": "fence_v", "pos": center.call(Vector2i(fx1, y))})
-	for yy in range(fy0 - 2, fy1 + 2):
-		for xx in range(fx0 - 2, fx1 + 2):
-			taken[Vector2i(xx, yy)] = true
-	for y in range(fy0, fy1):
-		for x in range(fx0, fx1):
-			var col := x - fx0
-			var pos: Vector2 = center.call(Vector2i(x, y)) + Vector2(0, 4)
-			if col < 5 and y % 2 == 1:
-				out.append({"kind": "lavender", "pos": pos})
-			elif col < 8 and y % 2 == 0:
-				out.append({"kind": "crop_cabbage", "pos": pos})
-			elif col >= 8 and rng.randf() < 0.7:
-				out.append({"kind": "crop_sprout", "pos": pos})
 
 	# Lamps along the north side of the path.
 	var path_y := h / 2

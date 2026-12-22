@@ -179,29 +179,6 @@ def lavender_plant(seed=5):
     return outline(img)
 
 
-def crop_cabbage():
-    W, H = 14, 12
-    circles = [(7, 7, 5), (4, 8, 3.5), (10, 8, 3.5)]
-    img = blob_shade(circles_height(circles), W, H,
-                     [PAL["teal0"], PAL["teal1"], PAL["teal2"], PAL["teal3"], PAL["g5"]],
-                     ao_bottom=0.3)
-    img[6, 7] = PAL["g5"]
-    img[7, 7] = PAL["teal2"]
-    return outline(img)
-
-
-def crop_sprout():
-    W, H = 10, 10
-    img = canvas(W, H)
-    for y in range(4, 9):
-        img[y, 5] = PAL["g3"]
-    for x, y in ((3, 3), (4, 4), (2, 3), (6, 3), (7, 2), (8, 2), (6, 4)):
-        img[y, x] = PAL["g4"]
-    img[2, 7] = PAL["g5"]
-    img[3, 2] = PAL["g3"]
-    return outline(img)
-
-
 def fence_h():
     """One 16px fence piece: post on the left, two rails going right."""
     W, H = 18, 18
@@ -366,7 +343,7 @@ def house():
         img[wall_bot - 4, x] = PAL["s4"]
         img[wall_bot - 3, x] = PAL["s3"]
         img[wall_bot - 2, x] = PAL["s2"]
-    # Windows (they glow at night through a light in the game).
+    # Windows.
     for wx in (18, 64):
         for y in range(62, 76):
             for x in range(wx, wx + 14):
@@ -416,17 +393,6 @@ def house():
     return outline(img)
 
 
-def window_glow():
-    """Drawn over a window at night (fades in with the dark)."""
-    img = canvas(14, 14)
-    for y in range(14):
-        for x in range(14):
-            frame = x in (0, 13) or y in (0, 13) or x == 6 or y == 6
-            if not frame:
-                img[y, x] = PAL["glow"] if x + y < 10 else PAL["glow0"]
-    return img
-
-
 def shadow(w, h):
     """Soft-edged oval shadow: two alpha steps, which keeps the pixel look."""
     img = canvas(w, h)
@@ -461,8 +427,6 @@ def build(out_dir):
     save(rock(13, 10, 8), f"{out_dir}/rock_small.png")
     save(stump(), f"{out_dir}/stump.png")
     save(lavender_plant(5), f"{out_dir}/lavender.png")
-    save(crop_cabbage(), f"{out_dir}/crop_cabbage.png")
-    save(crop_sprout(), f"{out_dir}/crop_sprout.png")
     save(fence_h(), f"{out_dir}/fence_h.png")
     save(fence_v(), f"{out_dir}/fence_v.png")
     save(fence_post(), f"{out_dir}/fence_post.png")
@@ -473,6 +437,5 @@ def build(out_dir):
     for k in range(4):
         save(flowers(k), f"{out_dir}/flowers{k}.png")
     save(tuft(), f"{out_dir}/tuft.png")
-    save(window_glow(), f"{out_dir}/window_glow.png")
     save(shadow(16, 6), f"{out_dir}/shadow.png")
     save(light_texture(), f"{out_dir}/light.png")

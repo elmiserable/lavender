@@ -17,12 +17,10 @@ func test_edges_are_water():
 		assert_eq(grid[19][x], World.Tile.WATER)
 
 
-func test_has_a_field_to_farm():
+func test_no_farm_field():
 	var grid = World.generate_map(48, 32, 1)
-	var dirt := 0
 	for row in grid:
-		dirt += row.count(World.Tile.DIRT)
-	assert_gt(dirt, 20)
+		assert_false(row.has(World.Tile.DIRT), "farming was removed")
 
 
 func test_same_seed_gives_same_map():
@@ -33,13 +31,13 @@ func test_props_are_placed_and_repeatable():
 	var grid = World.generate_map(48, 32, 1)
 	var a = World.plan_props(grid, 1)
 	var b = World.plan_props(grid, 1)
-	assert_gt(a.size(), 50, "the farm is dressed with objects")
+	assert_gt(a.size(), 50, "the map is dressed with objects")
 	assert_eq(a, b, "same seed, same layout")
 	var kinds := {}
 	for p in a:
 		assert_true(PropLibrary.has(p["kind"]), "%s is a known object" % p["kind"])
 		kinds[p["kind"]] = true
-	for k in ["house", "lamp", "fence_h", "lavender"]:
+	for k in ["house", "lamp", "bush", "rock"]:
 		assert_true(kinds.has(k), "has a %s" % k)
 
 

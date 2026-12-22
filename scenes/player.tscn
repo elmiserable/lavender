@@ -1,9 +1,8 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1"]
 [ext_resource type="Texture2D" path="res://art/player.png" id="2"]
 [ext_resource type="Texture2D" path="res://art/shadow.png" id="3"]
-[ext_resource type="Texture2D" path="res://art/light.png" id="4"]
 [ext_resource type="Script" path="res://scripts/combat/player_combat.gd" id="5"]
 
 [sub_resource type="CircleShape2D" id="1"]
@@ -53,14 +52,6 @@ texture = ExtResource("2")
 offset = Vector2(0, -11)
 hframes = 5
 vframes = 3
-
-[node name="Light" type="PointLight2D" parent="."]
-enabled = false
-position = Vector2(0, -8)
-color = Color(1, 0.85, 0.65, 1)
-energy = 0.0
-texture = ExtResource("4")
-texture_scale = 0.8
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("1")

@@ -6,15 +6,12 @@ extends Node2D
 
 const SWAY_SHADER := preload("res://shaders/sway.gdshader")
 const SHADOW_TEX := preload("res://art/shadow.png")
-const LIGHT_TEX := preload("res://art/light.png")
 
 var kind := ""
 var sprite: Sprite2D
 var _fade_rect := Rect2()
 var _player: Node2D
 var _alpha := 1.0
-var _lights: Array[PointLight2D] = []
-var _glows: Array[Sprite2D] = []
 
 
 ## Makes a ready-to-add prop of the given kind (see PropLibrary).
@@ -76,40 +73,9 @@ func _build(def: Dictionary) -> void:
 		var f: Array = def["fade"]
 		_fade_rect = Rect2(f[0], f[1], f[2], f[3])
 
-	for l in def.get("lights", []):
-		var light := PointLight2D.new()
-		light.texture = LIGHT_TEX
-		light.position = Vector2(l[0], l[1])
-		light.texture_scale = l[2]
-		light.color = Color(1.0, 0.78, 0.45)
-		light.energy = 0.0
-		light.enabled = false
-		add_child(light)
-		_lights.append(light)
-	for g in def.get("glows", []):
-		var gs := Sprite2D.new()
-		gs.texture = load("res://art/%s.png" % g[2])
-		gs.centered = false
-		gs.position = Vector2(g[0], g[1])
-		gs.modulate.a = 0.0
-		add_child(gs)
-		_glows.append(gs)
-	if not _lights.is_empty() or not _glows.is_empty():
-		add_to_group("night_lights")
-
 
 func _ready() -> void:
 	set_process(_fade_rect.size != Vector2.ZERO)
-
-
-## Called by DayNight. 0 = day, 1 = night.
-func set_darkness(d: float) -> void:
-	var on := smoothstep(0.25, 0.7, d)
-	for l in _lights:
-		l.enabled = on > 0.01
-		l.energy = on * 0.85
-	for g in _glows:
-		g.modulate.a = on
 
 
 func _process(delta: float) -> void:

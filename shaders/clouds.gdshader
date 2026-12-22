@@ -1,4 +1,4 @@
-// Soft cloud shadows drifting across the whole farm. They pass over the
+// Soft cloud shadows drifting across the whole map. They pass over the
 // ground and the objects alike, which sells the depth of the scene.
 shader_type canvas_item;
 

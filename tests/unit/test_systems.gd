@@ -1,5 +1,5 @@
 extends GutTest
-## Checks the reusable systems: auto-tiling, camera, day/night, objects.
+## Checks the reusable systems: auto-tiling, camera, objects.
 
 
 func test_dual_grid_picks_edge_tiles():
@@ -42,17 +42,9 @@ func test_camera_zoom_is_whole_number():
 	assert_eq(cam.zoom, Vector2(3, 3))
 
 
-func test_night_is_darker_than_noon():
-	assert_lt(DayNight.darkness_at(12.0), 0.05)
-	assert_gt(DayNight.darkness_at(1.0), 0.6)
-	var dusk := DayNight.darkness_at(19.5)
-	assert_true(dusk > 0.05 and dusk < 0.9, "dusk is in between")
-
-
-func test_props_build_with_collision_and_lights():
+func test_props_build_with_collision():
 	var house: Prop = autofree(Prop.create("house"))
 	assert_not_null(house.get_node_or_null("Body"), "house blocks movement")
-	assert_true(house.is_in_group("night_lights"))
 	var flowers: Prop = autofree(Prop.create("flowers0"))
 	assert_null(flowers.get_node_or_null("Body"), "you can walk over flowers")
 	assert_lt(flowers.z_index, 0, "flat things never cover the player")
