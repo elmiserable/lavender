@@ -23,6 +23,10 @@ const TURN_SLACK := 6.0
 ## After a fight he keeps his guard up for a moment.
 const GUARD_TIME := 1.6
 const BLINK_TIME := 0.12
+## Where in the walk cycle (and half a cycle later) the legs pass each
+## other, and how fast he gets there when he stops (cycles per second).
+const LEGS_TOGETHER := 0.3
+const SETTLE_SPEED := 2.0
 
 ## The animation showing, the frame in it, and how long that frame has shown.
 var anim := "idle"
@@ -30,6 +34,8 @@ var _index := 0
 var _frame_time := 0.0
 ## Where he is in the walk cycle, 0 to 1.
 var _stride := 0.0
+## True while he brings his legs together after walking.
+var _settling := false
 ## Which way the body points: degrees (0 = down, 90 = right) and in eighths.
 var _angle := 0.0
 var _sector := 0
@@ -62,7 +68,9 @@ func animate(delta: float, velocity: Vector2, moving: bool, facing: Vector2, das
 	var speed := velocity.length()
 	_choose(speed, moving, dashing)
 	_turn(delta, facing)
-	if anim == "walk" or anim == "stride":
+	if _settling and anim in ["walk", "stride"]:
+		_settle(delta)
+	elif anim == "walk" or anim == "stride":
 		_step(speed * delta)
 	else:
 		_advance(delta)
@@ -127,10 +135,11 @@ func _choose(speed: float, moving: bool, dashing: bool) -> void:
 			_start("dash")
 		return
 	if speed > MOVING and moving:
+		_settling = false
 		var gait := "stride" if speed >= STRIDE_FROM else "walk"
 		if anim != "walk" and anim != "stride":
-			# Set off with a foot already swinging forward.
-			_stride = 0.3
+			# Set off from standing: legs together, one about to swing.
+			_stride = LEGS_TOGETHER
 		if anim != gait:
 			_start(gait)
 		return
@@ -138,11 +147,8 @@ func _choose(speed: float, moving: bool, dashing: bool) -> void:
 		"dash":
 			_start("skid")
 			_puff(4)
-		"stride":
-			_start("stop")
-			_puff(3)
-		"walk":
-			_rest()
+		"stride", "walk":
+			_settling = true
 		"idle", "guard":
 			if anim == "guard" and _guard_left <= 0.0:
 				_rest()
@@ -157,8 +163,22 @@ func _rest() -> void:
 
 func _start(which: String) -> void:
 	anim = which
+	if which not in ["walk", "stride"]:
+		_settling = false
 	_index = 0
 	_frame_time = 0.0
+
+
+## Finishes a walk: the legs come together the shortest way before he
+## stands, so he never snaps out of the middle of a step.
+func _settle(delta: float) -> void:
+	var left := wrapf(LEGS_TOGETHER - _stride, -0.25, 0.25)
+	if absf(left) <= SETTLE_SPEED * delta:
+		_settling = false
+		_rest()
+		return
+	_stride = fposmod(_stride + signf(left) * SETTLE_SPEED * delta, 1.0)
+	_index = int(_stride * PlayerFrames.ANIMS[anim]["times"].size())
 
 
 func _finished() -> bool:

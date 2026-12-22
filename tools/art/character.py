@@ -15,7 +15,7 @@ import os
 import numpy as np
 
 from pixel import PAL, canvas, from_ascii, save
-from rig import (ANKLE, FH, FOREARM, FW, GROUND, HIP_Z, REST, SHIN, SHOULDER_W, THIGH,
+from rig import (ANKLE, FH, FOREARM, FW, GROUND, HIP_Z, REST, SHIN, SHOULDER_W, THIGH, TOE,
                  UPPER_ARM, mix, pose, render, yaw)
 
 ANGLES = (0, 45, 90, 135, 180)
@@ -97,21 +97,21 @@ def head(deg, eyes):
 #   hip:  thigh forward (+) or back (-)     knee: how far it is bent
 #   foot: toes up (+) or down (-)
 WALK = {
-    "hip": {0: 27, 12: 23, 30: 5, 50: -13, 60: -7, 72: 14, 86: 28},
+    "hip": {0: 22, 12: 18, 30: 4, 50: -11, 60: -6, 72: 11, 86: 23},
     "knee": {0: 4, 12: 14, 30: 5, 45: 6, 60: 36, 72: 56, 86: 24, 95: 4},
-    "foot": {0: 18, 8: 2, 20: 0, 38: 0, 50: -18, 61: -48, 74: -22, 88: 10},
+    "foot": {0: 10, 8: 1, 20: 0, 38: 0, 50: -18, 61: -48, 74: -22, 88: 10},
     "stance": 0.60,
-    "lean": 1, "twist": 6, "hipyaw": 4,
-    "arm": (-3, 19), "elbow": (14, 8),  # angle in the middle of the swing, and how much it varies
+    "lean": 1, "twist": 4, "hipyaw": 4,
+    "arm": (-3, 12), "elbow": (12, 5),  # angle in the middle of the swing, and how much it varies
 }
-# Normal movement: the same relaxed walk, with longer steps and more arm.
+# Normal movement: the same relaxed walk, with slightly longer steps.
 STRIDE = {
-    "hip": {0: 32, 12: 27, 30: 5, 48: -17, 58: -11, 72: 16, 86: 34},
-    "knee": {0: 4, 12: 16, 30: 6, 44: 7, 58: 40, 71: 62, 86: 26, 95: 4},
-    "foot": {0: 20, 8: 2, 20: 0, 36: 0, 48: -20, 59: -52, 73: -26, 88: 12},
+    "hip": {0: 27, 12: 23, 30: 4, 48: -15, 58: -9, 72: 14, 86: 28},
+    "knee": {0: 3, 12: 13, 30: 5, 44: 6, 58: 36, 71: 54, 86: 24, 95: 3},
+    "foot": {0: 12, 8: 1, 20: 0, 36: 0, 48: -18, 59: -44, 73: -22, 88: 6},
     "stance": 0.57,
-    "lean": 3, "twist": 8, "hipyaw": 5,
-    "arm": (-2, 25), "elbow": (20, 10),
+    "lean": 2, "twist": 5, "hipyaw": 4,
+    "arm": (-4, 16), "elbow": (15, 7),
 }
 
 
@@ -130,7 +130,7 @@ def _leg(gait, phase):
     pitch = _curve(gait["foot"], phase)
     f = THIGH * math.sin(hip) + SHIN * math.sin(shin)
     z = -THIGH * math.cos(hip) - SHIN * math.cos(shin)
-    toe = 2.5 * math.sin(math.radians(pitch))
+    toe = TOE * math.sin(math.radians(pitch))
     return f, z, pitch, -min(z, z + toe) + ANKLE
 
 
@@ -145,7 +145,7 @@ def _arm(gait, swing, sign):
     bend, more = gait["elbow"]
     upper = math.radians(mid + size * swing)
     fore = upper + math.radians(bend + more * swing)
-    f, r, z = yaw((0, sign * SHOULDER_W, -0.4), gait["twist"] * swing * sign)
+    f, r, z = yaw((0, sign * SHOULDER_W, -0.9), gait["twist"] * swing * sign)
     return (f + UPPER_ARM * math.sin(upper) + FOREARM * math.sin(fore), r + sign * 0.7,
             z - UPPER_ARM * math.cos(upper) - FOREARM * math.cos(fore))
 
@@ -157,9 +157,9 @@ def _step(gait, i, n):
     feet = {}
     for side, sign, q in (("lf", -1, p), ("rf", 1, p + 0.5)):
         f, z, pitch, _ = _leg(gait, q)
-        feet[side] = (f, sign * 2.0, h + z - ANKLE, pitch)
+        feet[side] = (f, sign * 1.8, h + z - ANKLE, pitch)
     return pose(hip=(0, 0, h - HIP_Z + 0.6), lean=gait["lean"], twist=gait["twist"] * s,
-                hipyaw=-gait["hipyaw"] * s, lh=_arm(gait, -s, -1), rh=_arm(gait, s, 1),
+                hipyaw=-gait["hipyaw"] * s, spread=0, lh=_arm(gait, -s, -1), rh=_arm(gait, s, 1),
                 sway=(-0.4 * gait["lean"] - 0.5, 0.3), **feet)
 
 
@@ -171,7 +171,7 @@ def _ground(gait):
 GAIT_FRAMES = 12
 # At full speed the feet may glide this much, which looks calmer than
 # shuffling faster to keep up.
-STRIDE_GLIDE = 1.15
+STRIDE_GLIDE = 1.3
 
 
 def walk(i):
@@ -183,10 +183,11 @@ def stride(i):
 
 
 def idle(i, n=6):
-    b = math.sin(2 * math.pi * i / n)
-    return pose(hip=(0, 0.25, -0.05 + 0.25 * b), lean=0.5 - 0.8 * b,
-                lh=(0.7, -5.0 - 0.2 * b, -10.2 + 0.3 * b), rh=(0.4, 5.0 + 0.2 * b, -10.2 + 0.3 * b),
-                head=(0, 0, 0.25 * b), sway=(0.35 * b, 0))
+    """Standing at ease. Only the chest, shoulders and head move with the
+    breath; the legs stay put."""
+    b = 0.5 - 0.5 * math.cos(2 * math.pi * i / n)
+    return pose(lh=(0.5, -4.5, -11.4 + 0.4 * b), rh=(0.3, 4.5, -11.4 + 0.4 * b),
+                head=(0, 0, 0.8 * b), lean=0.5 - b)
 
 
 # --- Fighting ---------------------------------------------------------------
@@ -264,16 +265,15 @@ SKID = pose(hip=(-2.6, 0, -3.8), lean=-9, twist=-14, hipyaw=-14,
             lh=(4.6, -6.4, -4.4), rh=(-1.4, 7, -5), sway=(3, 1.8))
 STOP = pose(hip=(-0.5, 0, -0.7), lean=-2, twist=-4, hipyaw=-5,
             lf=(2.6, -2.4, 0, 0), rf=(-1.2, 2.4, 0, 0),
-            lh=(1.6, -5.2, -9.8), rh=(0.2, 5.2, -9.8), sway=(1.4, 0.3))
+            lh=(1.6, -4.9, -10.4), rh=(0.2, 4.9, -10.4), sway=(1.4, 0.3))
 
 # name: (frames, seconds each frame lasts, loops). Hits land on the button
 # press, so each strike has one short wind-up frame and is out on the second.
 ANIMS = {
-    "idle": ([idle(i) for i in range(6)], [0.2] * 6, True),
-    "blink": ([pose(idle(i), eyes=0) for i in range(6)], [0.2] * 6, True),
+    "idle": ([idle(i) for i in range(6)], [0.45] * 6, True),
+    "blink": ([pose(idle(i), eyes=0) for i in range(6)], [0.45] * 6, True),
     "walk": ([walk(i) for i in range(GAIT_FRAMES)], [0.05] * GAIT_FRAMES, True),
     "stride": ([stride(i) for i in range(GAIT_FRAMES)], [0.04] * GAIT_FRAMES, True),
-    "stop": ([STOP, mix(STOP, REST, 0.6)], [0.07, 0.07], False),
     "dash": ([DASH_IN, DASH, _push(DASH, 0.8)], [0.03, 0.06, 0.06], False),
     "skid": ([SKID, mix(SKID, STOP, 0.6), mix(STOP, REST, 0.5)], [0.08, 0.06, 0.06], False),
     "guard": ([guard(i) for i in range(4)], [0.18] * 4, True),

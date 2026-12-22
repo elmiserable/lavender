@@ -18,15 +18,16 @@ from pixel import PAL, canvas, darker
 FW, FH = 48, 48
 GROUND = 40            # row of the ground line inside a frame
 SS = 4                 # drawn 4x bigger, then reduced to clean pixels
-TILT = 0.55            # how much ground depth shows on screen (3/4 view)
+TILT = 0.36            # how much ground depth shows on screen (3/4 view)
 
 # Body measurements.
 THIGH, SHIN = 7.4, 7.4
 UPPER_ARM, FOREARM = 5.4, 5.4
 HIP_Z = 16.2
 SPINE = 8.8
-SHOULDER_W, HIP_W = 3.7, 1.8
-ANKLE = 1.5
+SHOULDER_W, HIP_W = 3.4, 1.7
+ANKLE = 1.3
+TOE = 2.1              # ankle to toe
 
 RAMPS = {
     "tunic": ("teal0", "teal1", "teal2", "teal3"),
@@ -42,9 +43,12 @@ RAMP_RGBA = np.array([[PAL[c] for c in RAMPS[m]] for m in MATS], dtype=np.uint8)
 
 REST = {
     "hip": (0, 0, 0), "lean": 0.5, "bend": 0, "twist": 0, "hipyaw": 0,
-    "lf": (0.4, -2.4, 0, 0), "rf": (-0.4, 2.4, 0, 0),
-    "lh": (0.7, -5.0, -10.2), "rh": (0.4, 5.0, -10.2),
+    "lf": (0.3, -2.0, 0, 0), "rf": (-0.3, 2.0, 0, 0),
+    "lh": (0.5, -4.5, -11.4), "rh": (0.3, 4.5, -11.4),
     "head": (0, 0, 0), "eyes": 1, "sway": (0, 0),
+    # Seen from the side, the feet stand this much apart front to back, so
+    # both legs show. From the front they stay level.
+    "spread": 1.0,
 }
 
 
@@ -105,16 +109,16 @@ def solve(p):
     j["hip"], j["chest"], j["up"] = hip, chest, up
     j["waist"] = hip + up * 2.6
     j["neck"] = chest + up * 1.6
-    j["head"] = chest + _v(up[0] * 4.4, up[1] * 4.4, 4.9) + _v(*p["head"])
+    j["head"] = chest + _v(up[0] * 4.4, up[1] * 4.4, 5.1) + _v(*p["head"])
     for s, sign in (("l", -1), ("r", 1)):
         hj = hip + yaw(_v(0, sign * HIP_W, -0.6), p["hipyaw"])
         fx, fr, fz, pitch = p[s + "f"]
         ankle = _v(fx, fr, fz + ANKLE)
         knee, ankle = _limb(hj, ankle, THIGH, SHIN, _v(1, sign * 0.22, 0.1))
         a = math.radians(pitch)
-        toe = ankle + yaw(_v(2.5 * math.cos(a), sign * 0.35, 2.5 * math.sin(a) - 0.3), 0)
+        toe = ankle + _v(TOE * math.cos(a), sign * 0.6, TOE * math.sin(a) - 0.2)
         j[s + "hip"], j[s + "knee"], j[s + "ankle"], j[s + "toe"] = hj, knee, ankle, toe
-        sh = chest + yaw(_v(0, sign * SHOULDER_W, -0.4), p["twist"])
+        sh = chest + yaw(_v(0, sign * SHOULDER_W, -0.9), p["twist"])
         elbow, hand = _limb(sh, chest + _v(*p[s + "h"]), UPPER_ARM, FOREARM,
                             _v(-0.8, sign * 0.3, -0.7))
         j[s + "sh"], j[s + "elbow"], j[s + "hand"] = sh, elbow, hand
@@ -187,6 +191,16 @@ class Raster:
         across = ((_PX - at[0]) * up[0] + (_PY - at[1]) * up[1]) / n
         self.mat[(self.part == part) & (np.abs(across) < half)] = MATS.index(mat)
 
+    def drape(self, part):
+        """Shades a part as one smooth round form, lit from the left, so
+        cloth over several limbs doesn't look lumpy."""
+        on = self.part == part
+        for y in np.nonzero(on.any(axis=1))[0]:
+            xs = np.nonzero(on[y])[0]
+            half = max(1.0, (xs[-1] - xs[0]) / 2)
+            u = (xs - (xs[0] + xs[-1]) / 2) / half
+            self.shade[y, xs] = 0.12 - 0.5 * u + 0.6 * np.sqrt(np.maximum(0, 1 - u * u))
+
     def reduce(self):
         """4x picture -> one colour per pixel. Each pixel takes the limb that
         covers most of it, so edges stay crisp with no blur."""
@@ -222,7 +236,7 @@ class Raster:
             q, z = np.roll(parts, (dy, dx), (0, 1)), np.roll(zbuf, (dy, dx), (0, 1))
             edge |= (parts >= 0) & (q >= 0) & (q != parts) & (z > zbuf + 1.5)
         for y, x in zip(*np.nonzero(edge)):
-            img[y, x] = darker(tuple(int(v) for v in img[y, x]), 0.62)
+            img[y, x] = darker(tuple(int(v) for v in img[y, x]), 0.72)
         return img, zbuf
 
 
@@ -251,19 +265,21 @@ def outline(img):
 def render(p, deg, heads):
     """Draws a pose seen from `deg`. heads(deg, eyes) gives the head picture.
     Returns the frame and where the two hands are, from the feet."""
-    j = solve(p)
+    apart = p["spread"] * abs(math.sin(math.radians(deg)))
+    lf, rf = p["lf"], p["rf"]
+    j = solve(pose(p, lf=(lf[0] + apart, *lf[1:]), rf=(rf[0] - apart, *rf[1:])))
     view = View(deg)
     s = {k: view(v) for k, v in j.items() if k != "up"}
     ras = Raster()
     sway_f, sway_z = p["sway"]
 
     for side in "lr":
-        ras.limb(s[side + "hip"], s[side + "knee"], 2.0, 1.55, "pants", part=ras.n)
-        ras.limb(s[side + "knee"], s[side + "ankle"], 1.55, 1.2, "pants", part=ras.n)
+        ras.limb(s[side + "hip"], s[side + "knee"], 1.9, 1.5, "pants", part=ras.n, lit=0.22)
+        ras.limb(s[side + "knee"], s[side + "ankle"], 1.5, 1.15, "pants", part=ras.n, lit=0.22)
         ras.n += 1
         shin_mid = j[side + "knee"] * 0.35 + j[side + "ankle"] * 0.65
-        ras.limb(view(shin_mid), s[side + "ankle"], 1.6, 1.45, "boot", part=ras.n)
-        ras.limb(s[side + "ankle"], s[side + "toe"], 1.45, 1.4, "boot", part=ras.n)
+        ras.limb(view(shin_mid), s[side + "ankle"], 1.45, 1.25, "boot", part=ras.n)
+        ras.limb(s[side + "ankle"], s[side + "toe"], 1.3, 1.15, "boot", part=ras.n)
         ras.n += 1
 
     # Torso: broad shoulders, narrower waist, and the hem of the tunic.
@@ -271,12 +287,19 @@ def render(p, deg, heads):
     ras.n += 1
     chest_l = j["lsh"] * 0.8 + j["rsh"] * 0.2 - j["up"] * 0.9
     chest_r = j["rsh"] * 0.8 + j["lsh"] * 0.2 - j["up"] * 0.9
-    ras.limb(view(chest_l), view(chest_r), 2.3, 2.3, "tunic", t)
+    ras.limb(view(chest_l), view(chest_r), 2.1, 2.1, "tunic", t)
+    # Depth of the ribcage, and shoulders that slope down from the neck.
+    ribs = (chest_l + chest_r) / 2 - j["up"] * 1.2
+    ras.limb(view(ribs - _v(1.1, 0, 0)), view(ribs + _v(1.4, 0, 0)), 2.5, 2.4, "tunic", t)
+    ras.limb(view(j["waist"] - _v(0.8, 0, 0)), view(j["waist"] + _v(0.8, 0, 0)), 2.3, 2.3, "tunic", t)
+    for side in "lr":
+        ras.limb(view(j["chest"] + j["up"] * 0.6), s[side + "sh"], 1.2, 1.2, "tunic", t)
     for a in (chest_l, chest_r):
-        ras.limb(view(a), s["waist"], 2.5, 2.35, "tunic", t)
+        ras.limb(view(a), s["waist"], 2.3, 2.1, "tunic", t)
     hem = -j["up"] * 1.9 + _v(-0.1 * abs(sway_f), 0, 0)
     for side in "lr":
-        ras.limb(s["waist"], view(j[side + "hip"] + hem), 2.35, 2.35, "tunic", t, nearer=1.2)
+        ras.limb(s["waist"], view(j[side + "hip"] + hem), 2.2, 2.35, "tunic", t, nearer=1.2)
+    ras.drape(t)
     belt = j["waist"] - j["up"] * 1.4
     ras.band(t, view(belt), view(belt + j["up"]) - view(belt), 0.8, "belt")
     # The loose end of the belt swings behind the movement.
@@ -285,12 +308,12 @@ def render(p, deg, heads):
 
     ras.limb(s["neck"] - _v(0, -1, 0), s["neck"], 1.3, 1.3, "skin", lit=-0.35)
     for side in "lr":
-        ras.limb(s[side + "sh"], s[side + "elbow"], 1.75, 1.45, "sleeve", part=ras.n)
+        ras.limb(s[side + "sh"], s[side + "elbow"], 1.55, 1.35, "sleeve", part=ras.n, nearer=0.8)
         ras.n += 1
-        ras.limb(s[side + "elbow"], s[side + "hand"], 1.15, 1.0, "skin", part=ras.n)
+        ras.limb(s[side + "elbow"], s[side + "hand"], 1.15, 1.0, "skin", part=ras.n, nearer=0.8)
         # A hand thrust at the viewer looks a little bigger.
-        big = 1.4 + min(0.5, max(0.0, (s[side + "hand"][2] - s[side + "sh"][2]) * 0.07))
-        ras.limb(s[side + "hand"], s[side + "hand"], big, big, "skin", part=ras.n, lit=0.1)
+        big = 1.25 + min(0.5, max(0.0, (s[side + "hand"][2] - s[side + "sh"][2]) * 0.07))
+        ras.limb(s[side + "hand"], s[side + "hand"], big, big, "skin", part=ras.n, lit=0.1, nearer=0.8)
         ras.n += 1
 
     img, zbuf = ras.reduce()

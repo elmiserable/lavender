@@ -95,7 +95,9 @@ func test_picks_the_animation_for_the_speed():
 	assert_eq(_animate(0.0, false), "idle")
 	assert_eq(_animate(30.0, true), "walk", "stick tilted a little")
 	assert_eq(_animate(player.walk_speed, true), "stride")
-	assert_eq(_animate(40.0, false), "stop")
+	for i in 12:
+		_animate(0.0, false)
+	assert_eq(player.visual.anim, "idle", "legs come together, then he stands")
 	player.try_dash(Vector2.RIGHT)
 	assert_eq(_animate(300.0, true, true), "dash")
 	assert_eq(_animate(100.0, false), "skid")
