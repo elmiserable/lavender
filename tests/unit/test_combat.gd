@@ -392,6 +392,68 @@ func test_every_attack_has_a_step():
 		assert_gt(Elements.stats(m).get("step", 0.0), 0.0, m)
 
 
+# --- Feedback: poses, sounds, reactions ---
+
+func test_attacks_strike_martial_arts_poses():
+	var combat := _earth_player()
+	var player: Node2D = combat.get_parent()
+	combat.attack(Elements.LIGHT)
+	assert_eq(player.current_pose(), "strike_a")
+	_ready_again(combat)
+	combat.attack(Elements.LIGHT)
+	assert_eq(player.current_pose(), "strike_b", "the other hand")
+	_ready_again(combat)
+	combat.attack(Elements.LIGHT)
+	assert_eq(player.current_pose(), "slam", "finisher drops low")
+	_ready_again(combat)
+	combat.attack(Elements.HEAVY)
+	assert_eq(player.current_pose(), "raise", "lifting a rock by mind")
+	_ready_again(combat)
+	combat.attack(Elements.AOE)
+	assert_eq(player.current_pose(), "slam")
+
+
+func test_pose_shows_on_the_sprite_then_ends():
+	var player := _player_with_combat()
+	player.play_pose("raise", Vector2.RIGHT, 0.2)
+	player._animate(0.01, Vector2.ZERO)
+	assert_eq(player.sprite.frame % player.SHEET_COLS, player.POSES["raise"])
+	player._animate(0.3, Vector2.ZERO)
+	player._animate(0.01, Vector2.ZERO)
+	assert_eq(player.sprite.frame % player.SHEET_COLS, 0, "back to standing")
+
+
+func test_hits_and_moves_make_sounds():
+	var combat := _earth_player()
+	var d: TrainingDummy = autofree(TrainingDummy.new())
+	d.position = combat.origin() + Vector2(25, 12)
+	add_child(d)
+	Sound.last_played = ""
+	combat.attack(Elements.LIGHT)
+	assert_eq(Sound.last_played, "hit_earth", "the hit is heard (after the whoosh)")
+	combat.set_stance(Elements.FIRE)
+	combat.cooldown_left = 0.0
+	combat.attack(Elements.LIGHT)
+	assert_eq(Sound.last_played, "fizzle", "no fire nearby")
+	for s in Sound.SOUNDS:
+		assert_not_null(Sound.SOUNDS[s], s)
+
+
+func test_hush_reels_when_hit():
+	var e: HushEnemy = autofree(HushEnemy.new())
+	add_child(e)
+	e.rest_left = 0.0
+	e.take_hit(2.0, Vector2(6, 0), Elements.EARTH)
+	assert_eq(e.squash, 1.0)
+	assert_gte(e.rest_left, HushEnemy.STAGGER, "stops drifting for a moment")
+	e._process(0.05)
+	assert_ne(e.sprite.scale, Vector2.ONE, "squashed")
+	assert_gt(e.sprite.rotation, 0.0, "leans away from the blow")
+	for i in 30:
+		e._process(0.05)
+	assert_almost_eq(e.sprite.scale.x, 1.0, 0.001, "settles back")
+
+
 # --- Hit-stop never leaves the game in slow motion ---
 
 func _with_hitstop(body: Callable) -> void:

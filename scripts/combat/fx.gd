@@ -57,8 +57,11 @@ static func update_hitstop(now := -1) -> void:
 		Engine.time_scale = 1.0
 
 
-## A hit landed: hit-stop and a small camera nudge in the blow's direction.
-static func impact(tree: SceneTree, damage: float, dir: Vector2) -> void:
+## A hit landed: the element's impact sound, hit-stop and a small camera
+## nudge in the blow's direction.
+static func impact(tree: SceneTree, damage: float, dir: Vector2, element := "earth") -> void:
+	if tree and tree.root.has_node("Sound"):
+		tree.root.get_node("Sound").hit(element, damage)
 	hitstop(clampf(0.03 + damage * 0.01, 0.03, 0.1))
 	if tree:
 		tree.call_group("camera", "kick", dir, 1.5 + damage * 0.4)

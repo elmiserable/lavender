@@ -220,6 +220,7 @@ func attack(slot := Elements.LIGHT) -> bool:
 		if is_inside_tree():
 			Fx.spawn(get_parent().get_parent(), Fx.Kind.FIZZLE, origin() + aim_dir * 10.0,
 				Elements.stats(stance)["color"], 0.4)
+		_sound("fizzle")
 		fizzled.emit(stance)
 		return false
 	_heavy_target = null
@@ -282,6 +283,10 @@ func _use(move: String, step := 0) -> bool:
 		fx_turn = -0.25
 	elif step == 2:
 		fx_turn = 0.25
+	# A martial arts pose and the swish of the move.
+	if get_parent().has_method("play_pose"):
+		get_parent().play_pose(pose_for(move, step), aim_dir, minf(0.26, s["cooldown"]))
+	_sound("boom" if s["kind"] == "slam" else "whoosh")
 	# Every attack is a small step forward (the slam steps along the aim too).
 	if get_parent().has_method("lunge"):
 		get_parent().lunge(aim_dir, s.get("step", 0.0))
@@ -326,6 +331,24 @@ func _use(move: String, step := 0) -> bool:
 	return true
 
 
+## Which pose the character strikes for a move: alternating strikes for
+## the light combo, a low crouch for its finisher and the ground slam, and
+## both arms raised for lifting and throwing rocks by mind.
+static func pose_for(move: String, step := 0) -> String:
+	if move == Elements.EARTH_SLAM:
+		return "slam"
+	if move == Elements.EARTH or move == Elements.EARTH_PEBBLE:
+		return "raise"
+	if step == COMBO_STEPS:
+		return "slam"
+	return "strike_b" if step == 2 else "strike_a"
+
+
+func _sound(name: String) -> void:
+	if is_inside_tree() and get_tree().root.has_node("Sound"):
+		get_tree().root.get_node("Sound").play(name)
+
+
 ## Hits every target inside the cone. Returns how many were hit.
 func hit_cone(start: Vector2, dir: Vector2, s: Dictionary, element: String, targets: Array) -> int:
 	var count := 0
@@ -336,7 +359,7 @@ func hit_cone(start: Vector2, dir: Vector2, s: Dictionary, element: String, targ
 				t.stun(s["stun"])
 			count += 1
 	if count > 0 and is_inside_tree():
-		Fx.impact(get_tree(), s["damage"], dir)
+		Fx.impact(get_tree(), s["damage"], dir, element)
 	return count
 
 
@@ -354,7 +377,7 @@ func slam_at(center: Vector2, s: Dictionary, targets: Array) -> int:
 				t.stun(s["stun"])
 			count += 1
 	if count > 0 and is_inside_tree():
-		Fx.impact(get_tree(), s["damage"], Vector2.ZERO)
+		Fx.impact(get_tree(), s["damage"], Vector2.ZERO, Elements.EARTH)
 	return count
 
 

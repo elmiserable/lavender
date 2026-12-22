@@ -10,6 +10,9 @@ signal dashed
 @export var dash_time := 0.15
 @export var dash_cooldown := 0.5
 
+## Sprite sheet: columns per row, and the pose columns (see character.py).
+const SHEET_COLS := 9
+const POSES := {"strike_a": 5, "strike_b": 6, "raise": 7, "slam": 8}
 ## Sprite sheet rows.
 enum Facing { DOWN, UP, SIDE }
 
@@ -18,6 +21,10 @@ var _dash_left := 0.0
 ## Attack step ("magical martial arts"): speed, and time left.
 var _lunge := Vector2.ZERO
 var _lunge_left := 0.0
+## Martial arts pose being held (a column of the sprite sheet, -1 = none)
+## and for how long.
+var _pose_col := -1
+var _pose_left := 0.0
 var _cooldown_left := 0.0
 var _anim_time := 0.0
 var _ghost_timer := 0.0
@@ -95,6 +102,23 @@ func is_lunging() -> bool:
 	return _lunge_left > 0.0
 
 
+## Strikes a martial arts pose ("strike_a", "strike_b", "raise", "slam")
+## for `seconds`, facing `dir`.
+func play_pose(pose: String, dir: Vector2, seconds := 0.22) -> void:
+	if not POSES.has(pose):
+		return
+	_pose_col = POSES[pose]
+	_pose_left = seconds
+	if dir != Vector2.ZERO:
+		facing = dir.normalized()
+
+
+func current_pose() -> String:
+	if _pose_left <= 0.0:
+		return ""
+	return POSES.find_key(_pose_col)
+
+
 ## Which sheet row to use for a direction. Sideways wins only when the
 ## direction is clearly more sideways than up/down.
 static func facing_row(dir: Vector2) -> int:
@@ -117,7 +141,10 @@ func _animate(delta: float, input: Vector2) -> void:
 	else:
 		_anim_time = 0.0
 		_step_index = -1
-	sprite.frame = row * 5 + col
+	if _pose_left > 0.0:
+		_pose_left -= delta
+		col = _pose_col
+	sprite.frame = row * SHEET_COLS + col
 	sprite.modulate = Color(1.25, 1.25, 1.2) if is_dashing() else Color.WHITE
 	if is_dashing():
 		_ghost_timer -= delta

@@ -44,6 +44,12 @@ var _dust: CPUParticles2D
 ## Knock-back in progress: speed, and time left (see Elements.STEP_TIME).
 var _knock := Vector2.ZERO
 var _knock_left := 0.0
+## Hit reaction: how much of the squash is left (1 = just hit, 0 = none),
+## and which way it leans back (-1 left, 1 right).
+var squash := 0.0
+var _recoil := 0.0
+## How long a hit makes it reel before it drifts on.
+const STAGGER := 0.45
 var _flash := 0.0
 var _flash_color := Color.WHITE
 var _frame_left := 0.0
@@ -121,11 +127,20 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 	health = maxf(0.0, health - damage)
 	_knock = push / Elements.STEP_TIME
 	_knock_left = Elements.STEP_TIME
+	# Visibly reels: squashes flat, leans away from the blow, stops drifting.
+	squash = 1.0
+	_recoil = signf(push.x) if absf(push.x) > 0.1 else (1.0 if randf() < 0.5 else -1.0)
+	rest_left = maxf(rest_left, STAGGER)
+	move_left = 0.0
 	_flash = 1.0
 	_flash_color = Elements.color_of(element)
 	if is_inside_tree():
 		Fx.number(get_parent(), hit_center() + Vector2(0, -18), damage, _flash_color.lightened(0.45))
 		Fx.burst(get_parent(), hit_center(), DUST, 8.0 + damage)
+		# Dust blasted out of its back, the way the blow travelled.
+		if push != Vector2.ZERO:
+			Fx.dirt(get_parent(), hit_center() + push.normalized() * 4.0, push.normalized(), 22.0, 60.0,
+				DUST.lightened(0.25))
 		get_tree().call_group("camera", "add_trauma", 0.08 + damage * 0.03)
 	hit_taken.emit(damage, element)
 	if health <= 0.0:
@@ -202,6 +217,12 @@ func _process(delta: float) -> void:
 	if _frame_left <= 0.0 and health > 0.0:
 		_show_new_frame()
 	_flash = maxf(0.0, _flash - delta * 6.0)
+	squash = maxf(0.0, squash - delta * 3.5)
+	# Squash flat and wide, then bounce back past normal before settling.
+	if health > 0.0:  # once it falls apart, its own tween takes over
+		var wobble := squash * cos((1.0 - squash) * PI * 2.5)
+		sprite.scale = Vector2(1.0 + 0.35 * wobble, 1.0 - 0.3 * wobble)
+		sprite.rotation = _recoil * 0.35 * squash
 	var c := _flash_color
 	sprite.modulate = Color.WHITE.lerp(Color(c.r * 4.0, c.g * 4.0, c.b * 4.0), _flash)
 	queue_redraw()

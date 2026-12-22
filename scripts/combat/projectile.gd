@@ -97,7 +97,7 @@ func step(delta: float, targets: Array) -> void:
 		if position.distance_to(t.hit_center()) <= radius + t.hit_radius:
 			t.take_hit(damage, velocity.normalized() * push, element)
 			if is_inside_tree():
-				Fx.impact(get_tree(), damage, velocity.normalized())
+				Fx.impact(get_tree(), damage, velocity.normalized(), element)
 			if stun > 0.0 and t.has_method("stun"):
 				t.stun(stun)
 			_finish(true)
