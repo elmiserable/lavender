@@ -1,29 +1,103 @@
-"""Art for the simple Hush enemies: grey and black dusty beings with a rough,
-unsteady shape. Run build_all.py to regenerate.
+"""Art for the simple Hush enemies: people taken over by the lavender. Their
+bodies have turned to lavender dust with a rough, unsteady shape, and a
+suffering face still shows through. Run build_all.py to regenerate.
 
-hush.png is a grid: one row per body shape (low heap, tall column, wide
-drift), 8 frames each. Every frame redraws the ragged edge from scratch, so
-flipping through them, in any order, makes the outline crumble and re-form
-while the body underneath stays recognisable."""
+hush.png is a grid: one row per body (hunched, standing, crawling), 8 frames
+each. Every frame redraws the ragged edge from scratch, so flipping through
+them, in any order, makes the outline crumble and re-form, while the face
+stays readable."""
 
 import math
 
-from pixel import _hash, canvas, hexc, paste, save, value_noise
+from pixel import PAL, _hash, canvas, hexc, paste, save, value_noise
 
-W, H = 28, 28
+W, H = 28, 32
+GROUND = 29  # the row their feet touch
 FRAMES = 8
 
-# Soot to ash. Nearly neutral on purpose: everything else in the game is
-# colourful, so the lack of colour is what marks them as the Hush.
-RAMP = [hexc(c) for c in
-        ("#0e0d11", "#19181d", "#27262c", "#3a393f", "#55545a", "#77767b", "#9d9ca0")]
+# Lavender, from deep shade to pale bloom.
+RAMP = [PAL["v0"], hexc("#4a3677"), PAL["v1"], hexc("#6c53a7"), PAL["v2"],
+        hexc("#9377cf"), PAL["v3"]]
 
 # Each body is a few overlapping round lumps: (x, y, radius x, radius y).
-# The bottom of the picture is where it touches the ground.
+# The first is always the head, which carries the face.
 BODIES = [
-    [(13.5, 19.0, 8.0, 6.5), (11.0, 14.5, 5.0, 5.0), (17.5, 17.0, 5.0, 5.0)],
-    [(14.0, 20.5, 6.0, 5.0), (13.0, 14.5, 5.0, 6.0), (15.0, 8.5, 3.8, 4.5)],
-    [(9.0, 20.0, 6.0, 4.8), (17.0, 18.0, 7.0, 6.2), (21.5, 21.0, 4.5, 3.8)],
+    # Hunched over, shoulders pulled up around the head.
+    [(13.0, 13.5, 5.6, 5.8), (14.0, 23.0, 8.0, 6.5), (19.0, 18.5, 4.8, 4.6), (7.5, 20.5, 3.4, 5.0)],
+    # Standing, head hanging to one side, arms limp.
+    [(13.0, 8.0, 5.2, 5.8), (14.0, 18.0, 5.8, 6.5), (14.5, 25.0, 5.0, 4.8), (8.0, 20.0, 2.4, 5.2),
+     (20.5, 20.0, 2.4, 5.2)],
+    # Crawling, dragging itself along by the arms.
+    [(8.5, 18.0, 5.4, 5.6), (17.0, 22.5, 7.0, 5.0), (23.0, 25.5, 4.2, 3.2), (6.0, 26.5, 3.6, 2.4)],
+]
+
+# The faces, drawn on the head: one person per body, each with two moments
+# of the same pain. Brows lift in the middle, eyes are hollow and weeping.
+# # = hollow, = = brow, - = shaded skin, o = lit skin, t = tear streak
+FACES = [
+    # Wailing.
+    [["..oooooo.",
+      ".oo=o=oo.",
+      "o==ooo==o",
+      "o##ooo##o",
+      "o##o-o##o",
+      "ot-ooo-to",
+      "ot-###-o.",
+      ".o-###-t.",
+      "..-###-..",
+      "...---..."],
+     ["..oooooo.",
+      ".oo=o=oo.",
+      "o==ooo==o",
+      "o##ooo##o",
+      "o##o-o##o",
+      "ot-ooo-to",
+      "o--ooo--.",
+      ".t-###-t.",
+      "..-###-..",
+      "...---..."]],
+    # Eyes squeezed shut, teeth clenched, weeping.
+    [[".ooooo...",
+      "ooo=o=oo.",
+      "oo=ooo=oo",
+      "o=ooooo=o",
+      "o-##o##-o",
+      "o#too-t#o",
+      "oot-o-too",
+      ".-#####-.",
+      ".-#t#t#..",
+      "..-----.."],
+     [".ooooo...",
+      "ooo=o=oo.",
+      "oo=ooo=oo",
+      "o=ooooo=o",
+      "o-##o##-o",
+      "o#too-t#o",
+      "oot-o-too",
+      "..-###-..",
+      ".-#ooo#..",
+      "..-----.."]],
+    # Exhausted: heavy eyes sinking outward, mouth dragged down.
+    [["..ooooo..",
+      ".oo=o=oo.",
+      "o==ooo==o",
+      "oo#ooo#oo",
+      "o##o-o##o",
+      "o#t-o-t#o",
+      "oot---too",
+      "..-###-..",
+      ".-#---#..",
+      "..-----.."],
+     ["..ooooo..",
+      ".oo=o=oo.",
+      "o==ooo==o",
+      "ooooooooo",
+      "oo#o-o#oo",
+      "o#t-o-t#o",
+      "oot---too",
+      "..-###-..",
+      ".-#####-.",
+      ".-#---#-."]],
 ]
 
 
@@ -44,13 +118,13 @@ def hush_frame(body, f):
     lumps = []
     for i, (cx, cy, rx, ry) in enumerate(BODIES[body]):
         # Each lump leans and swells on its own beat; higher ones sway more.
-        loose = (24.0 - cy) / 14.0
+        loose = (28.0 - cy) / 18.0
         cx += math.sin(phase + i * 2.1) * 1.3 * loose
         cy += math.cos(phase + i * 1.4) * 0.6
         swell = 1.0 + 0.07 * math.sin(phase * 2 + i * 1.7)
         lumps.append((cx, cy, rx * swell, ry / swell))
 
-    # Patches of ash and soot, drifting slowly over the body.
+    # Patches of light and shade, drifting slowly over the body.
     clump = value_noise(W, H, 4, body * 5 + 90 + f // 4)
     for y in range(H):
         for x in range(W):
@@ -62,16 +136,16 @@ def hush_frame(body, f):
                 edge = 0.86 + 0.24 * _ring_noise(ang, 7, body * 31 + i)
                 edge += 0.34 * (_ring_noise(ang, 17, body * 97 + i * 13 + f * 7 + 5) - 0.5)
                 depth = max(depth, 1.0 - math.hypot(dx, dy) / edge)
-            if depth <= 0.0 or y > 25:
+            if depth <= 0.0 or y > GROUND:
                 continue
             grain = _hash(x, y, body * 11 + 3)
             flicker = _hash(x, y, body * 11 + f * 17 + 41)
             # The rim is loose dust with holes in it.
             if depth < 0.13 and flicker < 0.35:
                 continue
-            # Ash settles on top, soot sits below and inside.
+            # Pale on top, deep shade below and inside.
             top = min(cy - ry for cx, cy, rx, ry in lumps)
-            light = 0.86 - (y - top) / (24.0 - top) * 0.66 - (x - 14.0) * 0.014
+            light = 1.04 - (y - top) / (GROUND - top) * 0.62 - (x - 14.0) * 0.014
             light -= max(0.0, depth - 0.25) * 0.55
             light += (clump[y][x] - 0.5) * 0.55
             light += (grain - 0.5) * 0.20 + (flicker - 0.5) * 0.10
@@ -80,13 +154,26 @@ def hush_frame(body, f):
             i = int(round(max(0.0, min(1.0, light)) * (len(RAMP) - 1)))
             img[y, x] = RAMP[i]
 
+    # The face, a little pale mask in the dust. It moves with the head.
+    hx, hy = lumps[0][0], lumps[0][1]
+    face = FACES[body][1 if f in (3, 4) else 0]
+    fx, fy = int(round(hx - 4.5)), int(round(hy - 4.5))
+    skin = {"#": hexc("#170f2a"), "=": hexc("#4a3677"), "-": PAL["v2"], "o": PAL["v3"], "t": PAL["v4"]}
+    for j, row in enumerate(face):
+        for i, ch in enumerate(row):
+            # Its edge crumbles like the rest of the dust.
+            if ch == "o" and i in (0, 8) and _hash(i, j, f * 5 + body) < 0.4:
+                continue
+            if ch in skin:
+                img[fy + j, fx + i] = skin[ch]
+
     # Crumbs that have come loose around it.
     for k in range(7):
         a = _hash(k, f // 2, body * 7 + 60) * math.tau
         cx, cy, rx, ry = lumps[k % len(lumps)]
         r = 1.12 + _hash(k, f, body + 70) * 0.35
         x, y = int(cx + math.cos(a) * rx * r), int(cy + math.sin(a) * ry * r)
-        if 0 <= x < W and 0 <= y < 25 and img[y, x, 3] == 0:
+        if 0 <= x < W and 0 <= y < GROUND and img[y, x, 3] == 0:
             img[y, x] = RAMP[2 + k % 4]
     return img
 

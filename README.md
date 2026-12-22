@@ -31,8 +31,9 @@ and GDScript.
     wind) and so far only have their light attack.
   - A combat test area south-west of the start: three training dummies,
     a small pond, a campfire, boulders and a patch of wind.
-- **Simple Hush enemies**: grey and black dusty beings in three shapes whose
-  ragged outline never holds still. They only wander for now and never attack.
+- **Simple Hush enemies**: people taken over by the lavender. Dusty
+  lavender bodies (hunched, standing, crawling) whose ragged outline never
+  holds still, with suffering faces. They only wander for now and never attack.
   You can hit, push and stun them; at zero health they fall apart into dust.
   Five of them drift around the combat test area.
 - "Magical martial arts" feel: every attack is a small step forward, and

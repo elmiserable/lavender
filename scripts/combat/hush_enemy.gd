@@ -1,7 +1,8 @@
 class_name HushEnemy
 extends CharacterBody2D
-## A simple enemy of the Hush: a grey and black dusty being whose rough shape
-## never holds still. For now it only wanders around the spot where it was
+## A simple Hush enemy: a person taken over by the lavender. The body is
+## lavender dust whose rough shape never holds still, with a suffering face
+## showing through. For now it only wanders around the spot where it was
 ## placed; it never attacks and ignores the player.
 ## It can be hit like anything in the "targets" group (see TrainingDummy),
 ## and falls apart into dust when its health runs out.
@@ -17,10 +18,10 @@ const SHEET := preload("res://art/hush.png")
 const BODIES := 3
 const FRAMES := 8
 ## How tall each body stands, for the marks above its head.
-const HEIGHTS := [17.0, 23.0, 14.0]
-const DUST := Color(0.36, 0.35, 0.38)
+const HEIGHTS := [22.0, 28.0, 18.0]
+const DUST := Color(0.6, 0.49, 0.83)
 
-## Which shape it has (0 low heap, 1 tall column, 2 wide drift).
+## Which shape it has (0 hunched, 1 standing, 2 crawling).
 @export_range(0, 2) var body := 0
 @export var max_health := 12.0
 @export var speed := 15.0
@@ -64,7 +65,7 @@ func _init() -> void:
 	sprite.hframes = FRAMES
 	sprite.vframes = BODIES
 	sprite.centered = false
-	sprite.offset = Vector2(-14, -25)
+	sprite.offset = Vector2(-14, -29)
 	add_child(sprite)
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -191,6 +192,8 @@ func steer(delta: float) -> Vector2:
 func _choose_goal() -> void:
 	goal = home + Vector2.from_angle(randf() * TAU) * roam_radius * sqrt(randf())
 	move_left = randf_range(1.5, 4.5)
+	# The pictures lead with the left side (the crawler's head is there).
+	sprite.flip_h = goal.x > global_position.x
 
 
 func _process(delta: float) -> void:
