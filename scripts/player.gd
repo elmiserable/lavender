@@ -1,15 +1,15 @@
 class_name Player
 extends CharacterBody2D
-## The player's movement: runs in any direction, picks up and loses speed
+## The player's movement: walks in any direction, picks up and loses speed
 ## quickly but not instantly, steps into attacks, and can do a quick dash
 ## (the roguelite "blink" move). How he looks is up to PlayerVisual.
 ##
-## Keys run at full speed (hold "walk" to go slowly). A stick, on a gamepad
+## Keys move at full speed (hold "walk" to go slowly). A stick, on a gamepad
 ## or the touch overlay, sets the speed by how far it is tilted.
 
 signal dashed
 
-@export var walk_speed := 80.0
+@export var walk_speed := 70.0
 @export var dash_speed := 300.0
 @export var dash_time := 0.15
 @export var dash_cooldown := 0.5
@@ -50,7 +50,7 @@ func _physics_process(delta: float) -> void:
 	tick(delta)
 	velocity = next_velocity(input, delta)
 	move_and_slide()
-	# The real speed, so he stands still instead of running into a wall.
+	# The real speed, so he stands still instead of walking into a wall.
 	visual.animate(delta, get_real_velocity(), input != Vector2.ZERO, facing, is_dashing())
 
 

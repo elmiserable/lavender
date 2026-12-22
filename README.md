@@ -17,7 +17,7 @@ and GDScript.
   turn see-through when you walk behind them, wind sway, drifting cloud shadows.
 - A player with a real skeleton under the pixels: `tools/art/rig.py` turns
   poses into pixel art from any angle, `tools/art/character.py` holds his
-  face and poses. He turns through 8 directions, walks, runs, skids to a
+  face and poses. He turns through 8 directions, walks, strolls, skids to a
   stop, breathes, blinks, and keeps his guard up for a moment after a fight.
   Movement (`scripts/player.gd`) eases in and out; `scripts/player_visual.gd`
   picks the animation, with steps matched to the ground covered.
@@ -59,7 +59,7 @@ and GDScript.
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash,
-    hold C to walk.
+    hold C to stroll.
   - Controller: left stick to move (tilt a little to
     walk), right stick to aim (light aim assist).
     Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down

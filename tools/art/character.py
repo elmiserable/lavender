@@ -12,8 +12,11 @@ mirrors 1..3 for the left side."""
 import math
 import os
 
+import numpy as np
+
 from pixel import PAL, canvas, from_ascii, save
-from rig import FH, FW, GROUND, REST, mix, pose, render
+from rig import (ANKLE, FH, FOREARM, FW, GROUND, HIP_Z, REST, SHIN, SHOULDER_W, THIGH,
+                 UPPER_ARM, mix, pose, render, yaw)
 
 ANGLES = (0, 45, 90, 135, 180)
 
@@ -87,53 +90,96 @@ def head(deg, eyes):
 
 # --- Moving -----------------------------------------------------------------
 
-def _foot(phase, reach, duty, lift, r, roll):
-    """Where a foot is in its step. It stays planted for `duty` of the cycle,
-    sliding back at exactly walking speed, then swings through the air.
-    roll = how far the heel comes up behind (degrees); a lot looks like
-    tiptoeing at walking speed."""
-    phase %= 1.0
-    if phase < duty:
-        t = phase / duty
-        off = max(0, (t - 0.72) / 0.28)
-        return (reach * (1 - 2 * t), r, roll * 0.04 * off, 16 * max(0, 1 - t * 4) - roll * 0.85 * off)
-    t = (phase - duty) / (1 - duty)
-    ease = t * t * (3 - 2 * t)
-    return (reach * (2 * ease - 1), r, lift * math.sin(math.pi * min(1, t * 0.9 + 0.1)) + roll * 0.03 * (1 - t),
-            -roll * (1 - t) + 16 * t)
+# Both walks are built from joint angles, the way people really move: how far
+# each joint is bent at each moment of a step (percent of the cycle, starting
+# when that foot lands, in degrees). The body's height then follows from the
+# leg that is standing on the ground.
+#   hip:  thigh forward (+) or back (-)     knee: how far it is bent
+#   foot: toes up (+) or down (-)
+WALK = {
+    "hip": {0: 27, 12: 23, 30: 5, 50: -13, 60: -7, 72: 14, 86: 28},
+    "knee": {0: 4, 12: 14, 30: 5, 45: 6, 60: 36, 72: 56, 86: 24, 95: 4},
+    "foot": {0: 18, 8: 2, 20: 0, 38: 0, 50: -18, 61: -48, 74: -22, 88: 10},
+    "stance": 0.60,
+    "lean": 1, "twist": 6, "hipyaw": 4,
+    "arm": (-3, 19), "elbow": (14, 8),  # angle in the middle of the swing, and how much it varies
+}
+# Normal movement: the same relaxed walk, with longer steps and more arm.
+STRIDE = {
+    "hip": {0: 32, 12: 27, 30: 5, 48: -17, 58: -11, 72: 16, 86: 34},
+    "knee": {0: 4, 12: 16, 30: 6, 44: 7, 58: 40, 71: 62, 86: 26, 95: 4},
+    "foot": {0: 20, 8: 2, 20: 0, 36: 0, 48: -20, 59: -52, 73: -26, 88: 12},
+    "stance": 0.57,
+    "lean": 3, "twist": 8, "hipyaw": 5,
+    "arm": (-2, 25), "elbow": (20, 10),
+}
 
 
-# How far a planted foot slides back (each way) and how much of the cycle it
-# stays down. The game steps through the frames by distance walked, using
-# WALK_CYCLE and RUN_CYCLE, so feet grip the ground at any speed.
-WALK_REACH, WALK_DUTY = 5.8, 0.56
-RUN_REACH, RUN_DUTY = 7.2, 0.38
+def _curve(points, phase):
+    """Reads a joint curve at a phase (0 to 1), smoothly and looping."""
+    xs, ys = list(points), list(points.values())
+    near = [np.interp((phase + d) * 100 % 100, xs, ys, period=100) for d in (-0.04, -0.02, 0, 0.02, 0.04)]
+    return float(np.dot(near, (1, 2, 3, 2, 1)) / 9)
 
 
-def walk(i, n=8):
-    """A stroll: back straight, legs nearly straight, arms hanging loose."""
+def _leg(gait, phase):
+    """Ankle position from the hip joint (forward, up), toe pitch, and how
+    far the sole is below the hip."""
+    hip = math.radians(_curve(gait["hip"], phase))
+    shin = hip - math.radians(_curve(gait["knee"], phase))
+    pitch = _curve(gait["foot"], phase)
+    f = THIGH * math.sin(hip) + SHIN * math.sin(shin)
+    z = -THIGH * math.cos(hip) - SHIN * math.cos(shin)
+    toe = 2.5 * math.sin(math.radians(pitch))
+    return f, z, pitch, -min(z, z + toe) + ANKLE
+
+
+def _height(gait, p):
+    """Hip height: held up by whichever foot is on the ground."""
+    return max(_leg(gait, q)[3] for q in (p % 1.0, (p + 0.5) % 1.0) if q <= gait["stance"])
+
+
+def _arm(gait, swing, sign):
+    """Hand position from the chest. swing: 1 = this arm fully forward."""
+    mid, size = gait["arm"]
+    bend, more = gait["elbow"]
+    upper = math.radians(mid + size * swing)
+    fore = upper + math.radians(bend + more * swing)
+    f, r, z = yaw((0, sign * SHOULDER_W, -0.4), gait["twist"] * swing * sign)
+    return (f + UPPER_ARM * math.sin(upper) + FOREARM * math.sin(fore), r + sign * 0.7,
+            z - UPPER_ARM * math.cos(upper) - FOREARM * math.cos(fore))
+
+
+def _step(gait, i, n):
     p = i / n
-    s = math.cos(2 * math.pi * p)  # +1: left foot in front
-    bob = -0.5 * math.cos(4 * math.pi * p)
-    return pose(hip=(0, 0.4 * math.sin(2 * math.pi * p), bob - 0.1), lean=0, twist=6 * s, hipyaw=-5 * s,
-                lf=_foot(p, WALK_REACH, WALK_DUTY, 1.2, -1.8, 24),
-                rf=_foot(p + 0.5, WALK_REACH, WALK_DUTY, 1.2, 1.8, 24),
-                lh=(0.6 - 3.2 * s, -4.9, -10.2 + 0.4 * abs(s)), rh=(0.6 + 3.2 * s, 4.9, -10.2 + 0.4 * abs(s)),
-                sway=(-0.7 - 0.5 * s, 0.2))
+    s = math.cos(2 * math.pi * (p - 0.03))  # +1: left leg forward, so right arm forward
+    h = _height(gait, p)
+    feet = {}
+    for side, sign, q in (("lf", -1, p), ("rf", 1, p + 0.5)):
+        f, z, pitch, _ = _leg(gait, q)
+        feet[side] = (f, sign * 2.0, h + z - ANKLE, pitch)
+    return pose(hip=(0, 0, h - HIP_Z + 0.6), lean=gait["lean"], twist=gait["twist"] * s,
+                hipyaw=-gait["hipyaw"] * s, lh=_arm(gait, -s, -1), rh=_arm(gait, s, 1),
+                sway=(-0.4 * gait["lean"] - 0.5, 0.3), **feet)
 
 
-def run(i, n=8):
-    """Normal movement: an easy, upright jog with loose arms."""
-    p = i / n
-    s = math.cos(2 * math.pi * (p - 0.04))
-    # Lowest just after a foot lands, highest in the air between steps.
-    bob = -0.9 * math.cos(4 * math.pi * (p - 0.13))
-    return pose(hip=(0.2, 0, bob - 0.2), lean=3, twist=9 * s, hipyaw=-8 * s,
-                lf=_foot(p, RUN_REACH, RUN_DUTY, 2.4, -1.6, 32),
-                rf=_foot(p + 0.5, RUN_REACH, RUN_DUTY, 2.4, 1.6, 32),
-                lh=(1.0 - 4.2 * s, -4.8, -9.4 + 1.0 * max(0, -s)),
-                rh=(1.0 + 4.2 * s, 4.8, -9.4 + 1.0 * max(0, s)),
-                sway=(-2 - 0.6 * math.cos(4 * math.pi * p), 0.8 + 0.7 * math.sin(4 * math.pi * p)))
+def _ground(gait):
+    """Pixels covered in one cycle if the standing foot doesn't slide."""
+    return (_leg(gait, 0.04)[0] - _leg(gait, gait["stance"] - 0.04)[0]) / (gait["stance"] - 0.08)
+
+
+GAIT_FRAMES = 12
+# At full speed the feet may glide this much, which looks calmer than
+# shuffling faster to keep up.
+STRIDE_GLIDE = 1.15
+
+
+def walk(i):
+    return _step(WALK, i, GAIT_FRAMES)
+
+
+def stride(i):
+    return _step(STRIDE, i, GAIT_FRAMES)
 
 
 def idle(i, n=6):
@@ -212,7 +258,7 @@ def _push(p, f):
 DASH = pose(hip=(2, 0, -5.4), lean=52, twist=14, hipyaw=6,
             lf=(6.6, -1.8, 1.2, 8), rf=(-10.4, 1.8, 3.4, -58),
             lh=(-6.4, -4.4, -2), rh=(-5.2, 4.6, -3.4), head=(-0.8, 0, -0.2), sway=(-5.4, 4))
-DASH_IN = mix(run(0), DASH, 0.6)
+DASH_IN = mix(stride(0), DASH, 0.6)
 SKID = pose(hip=(-2.6, 0, -3.8), lean=-9, twist=-14, hipyaw=-14,
             lf=(5.6, -2.6, 0, 14), rf=(-2.6, 3, 0, 0),
             lh=(4.6, -6.4, -4.4), rh=(-1.4, 7, -5), sway=(3, 1.8))
@@ -225,8 +271,8 @@ STOP = pose(hip=(-0.5, 0, -0.7), lean=-2, twist=-4, hipyaw=-5,
 ANIMS = {
     "idle": ([idle(i) for i in range(6)], [0.2] * 6, True),
     "blink": ([pose(idle(i), eyes=0) for i in range(6)], [0.2] * 6, True),
-    "walk": ([walk(i) for i in range(8)], [0.08] * 8, True),
-    "run": ([run(i) for i in range(8)], [0.07] * 8, True),
+    "walk": ([walk(i) for i in range(GAIT_FRAMES)], [0.05] * GAIT_FRAMES, True),
+    "stride": ([stride(i) for i in range(GAIT_FRAMES)], [0.04] * GAIT_FRAMES, True),
     "stop": ([STOP, mix(STOP, REST, 0.6)], [0.07, 0.07], False),
     "dash": ([DASH_IN, DASH, _push(DASH, 0.8)], [0.03, 0.06, 0.06], False),
     "skid": ([SKID, mix(SKID, STOP, 0.6), mix(STOP, REST, 0.5)], [0.08, 0.06, 0.06], False),
@@ -259,9 +305,9 @@ def _write_table(cols, hands):
         f"const SIZE := Vector2i({FW}, {FH})",
         "## Row of the ground line inside a frame.",
         f"const GROUND := {GROUND}",
-        "## Pixels travelled in one full walk or run cycle (two steps).",
-        f"const WALK_CYCLE := {2 * WALK_REACH / WALK_DUTY:.1f}",
-        f"const RUN_CYCLE := {2 * RUN_REACH / RUN_DUTY:.1f}",
+        "## Pixels travelled in one full cycle (two steps).",
+        f"const WALK_CYCLE := {_ground(WALK):.1f}",
+        f"const STRIDE_CYCLE := {_ground(STRIDE) * STRIDE_GLIDE:.1f}",
         "",
         "## first = first column, times = seconds each frame lasts.",
         "const ANIMS := {",

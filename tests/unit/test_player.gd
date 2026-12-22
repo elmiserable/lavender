@@ -94,7 +94,7 @@ func _animate(speed: float, moving: bool, dashing := false) -> String:
 func test_picks_the_animation_for_the_speed():
 	assert_eq(_animate(0.0, false), "idle")
 	assert_eq(_animate(30.0, true), "walk", "stick tilted a little")
-	assert_eq(_animate(80.0, true), "run")
+	assert_eq(_animate(player.walk_speed, true), "stride")
 	assert_eq(_animate(40.0, false), "stop")
 	player.try_dash(Vector2.RIGHT)
 	assert_eq(_animate(300.0, true, true), "dash")

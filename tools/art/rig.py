@@ -72,7 +72,7 @@ def _v(*a):
     return np.array(a, dtype=float)
 
 
-def _yaw(v, deg):
+def yaw(v, deg):
     """Turns a (f, r, z) vector; positive brings the right side forward."""
     a = math.radians(deg)
     f, r, z = v
@@ -107,14 +107,14 @@ def solve(p):
     j["neck"] = chest + up * 1.6
     j["head"] = chest + _v(up[0] * 4.4, up[1] * 4.4, 4.9) + _v(*p["head"])
     for s, sign in (("l", -1), ("r", 1)):
-        hj = hip + _yaw(_v(0, sign * HIP_W, -0.6), p["hipyaw"])
+        hj = hip + yaw(_v(0, sign * HIP_W, -0.6), p["hipyaw"])
         fx, fr, fz, pitch = p[s + "f"]
         ankle = _v(fx, fr, fz + ANKLE)
         knee, ankle = _limb(hj, ankle, THIGH, SHIN, _v(1, sign * 0.22, 0.1))
         a = math.radians(pitch)
-        toe = ankle + _yaw(_v(2.5 * math.cos(a), sign * 0.35, 2.5 * math.sin(a) - 0.3), 0)
+        toe = ankle + yaw(_v(2.5 * math.cos(a), sign * 0.35, 2.5 * math.sin(a) - 0.3), 0)
         j[s + "hip"], j[s + "knee"], j[s + "ankle"], j[s + "toe"] = hj, knee, ankle, toe
-        sh = chest + _yaw(_v(0, sign * SHOULDER_W, -0.4), p["twist"])
+        sh = chest + yaw(_v(0, sign * SHOULDER_W, -0.4), p["twist"])
         elbow, hand = _limb(sh, chest + _v(*p[s + "h"]), UPPER_ARM, FOREARM,
                             _v(-0.8, sign * 0.3, -0.7))
         j[s + "sh"], j[s + "elbow"], j[s + "hand"] = sh, elbow, hand
@@ -280,7 +280,7 @@ def render(p, deg, heads):
     belt = j["waist"] - j["up"] * 1.4
     ras.band(t, view(belt), view(belt + j["up"]) - view(belt), 0.8, "belt")
     # The loose end of the belt swings behind the movement.
-    knot = belt + _yaw(_v(1.6, -1.9, -0.4), p["hipyaw"])
+    knot = belt + yaw(_v(1.6, -1.9, -0.4), p["hipyaw"])
     ras.limb(view(knot), view(knot + _v(0.3 + sway_f, -0.4, -4.2 + sway_z)), 0.75, 0.6, "belt")
 
     ras.limb(s["neck"] - _v(0, -1, 0), s["neck"], 1.3, 1.3, "skin", lit=-0.35)
