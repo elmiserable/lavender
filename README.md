@@ -41,6 +41,9 @@ and GDScript.
   - Touch: left half of the screen is a joystick. Bottom right: LIGHT,
     HEAVY (tap = the way you face with aim assist, or drag out to aim and
     let go) and AOE; stance buttons up the right edge; TOOL and DASH.
+    Always landscape: held upright, the game is drawn sideways, and on Android
+    the first tap also goes fullscreen and locks landscape
+    (`tools/web_shell/landscape.js`).
 - Automatic tests (GUT) that run without a screen.
 - Builds for Windows (.exe) and the web (plays in a phone browser).
 
