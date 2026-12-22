@@ -105,17 +105,6 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if stunned_left > 0.0:
-		# Little stars circling the head.
-		var t := Time.get_ticks_msec() / 1000.0
-		for i in 3:
-			var a := t * 5.0 + TAU * i / 3.0
-			var p := Vector2(cos(a) * 7.0, -27.0 + sin(a) * 2.5) + sprite.position
-			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.9, 0.45))
-			draw_rect(Rect2(p - Vector2(0, 2), Vector2(1, 1)) , Color(1.0, 0.95, 0.7))
-	if health >= max_health:
-		return
-	# Little health bar above the head.
-	var w := 16.0
-	var pos := Vector2(-w / 2.0, -31)
-	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 4)), Color(0.13, 0.09, 0.18, 0.9))
-	draw_rect(Rect2(pos, Vector2(w * health / max_health, 2)), Color(0.85, 0.35, 0.4))
+		TargetMarks.stun_stars(self, Vector2(0, -27) + sprite.position)
+	if health < max_health:
+		TargetMarks.health_bar(self, Vector2(0, -31), health / max_health)

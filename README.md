@@ -31,6 +31,10 @@ and GDScript.
     wind) and so far only have their light attack.
   - A combat test area south-west of the start: three training dummies,
     a small pond, a campfire, boulders and a patch of wind.
+- **Simple Hush enemies**: grey and black dusty beings in three shapes whose
+  ragged outline never holds still. They only wander for now and never attack.
+  You can hit, push and stun them; at zero health they fall apart into dust.
+  Five of them drift around the combat test area.
 - Controls (all three work at once, the game follows whatever you touch last):
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click, tool = R.
@@ -49,7 +53,7 @@ and GDScript.
 |---|---|
 | `scenes/` | The game's building blocks (`main.tscn` is the farm, `player.tscn` the player) |
 | `scripts/` | The code. `player.gd` = movement and dash, `world.gd` = builds the map and places objects, `camera_rig.gd` = camera, `day_night.gd` = time of day, `touch_controls.gd` = phone controls, `game_input.gd` = keyboard/gamepad keys |
-| `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area |
+| `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area; `hush_enemy.gd` = the simple Hush enemy |
 | `scripts/ui/hud.gd` | The corner panel (element in reach, control hints) |
 | `scripts/world/dual_grid.gd` | Auto-tiling: rounded edges for water, soil and paths from 16 tiles each |
 | `scripts/props/` | Objects. `prop_library.gd` is the list of every object (picture, shadow, collision, lights); add a line there to add a new object |

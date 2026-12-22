@@ -483,7 +483,9 @@ func test_world_finds_the_pond():
 	var beside := (pond + Vector2(3.5, 0)) * World.TILE_SIZE
 	assert_ne(main.nearest_water(beside, 40.0), Vector2.INF)
 	assert_false(main.is_open_ground(pond * World.TILE_SIZE + Vector2(8, 8)))
-	assert_eq(get_tree().get_nodes_in_group("targets").size(), 3, "three dummies")
+	var targets := get_tree().get_nodes_in_group("targets")
+	assert_eq(targets.filter(func(t): return t is TrainingDummy).size(), 3, "three dummies")
+	assert_eq(targets.filter(func(t): return t is HushEnemy).size(), 5, "five Hush enemies")
 
 
 # --- Controls ---

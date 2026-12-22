@@ -13,6 +13,7 @@ sys.path.insert(0, HERE)
 
 import character  # noqa: E402
 import combat  # noqa: E402
+import hush  # noqa: E402
 import props  # noqa: E402
 import tiles  # noqa: E402
 
@@ -22,4 +23,5 @@ tiles.build(out)
 props.build(out)
 character.build(out)
 combat.build(out)
+hush.build(out)
 print("art written to", os.path.normpath(out))

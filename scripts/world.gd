@@ -11,7 +11,8 @@ extends Node2D
 ##
 ## South-west of the start there's a combat test area: training dummies, a
 ## small pond (water), a campfire (fire), boulders (earth) and a patch of
-## wind (air). See plan_test_area().
+## wind (air). A few simple Hush enemies drift around there too.
+## See plan_test_area().
 
 enum Tile { GRASS, DIRT, WATER, STONE }
 
@@ -76,7 +77,8 @@ static func test_area(w: int, h: int) -> Rect2i:
 
 
 ## What goes in the combat test area: [{kind, pos}] (pos in world pixels).
-## A wind zone also has "size". Kinds: dummy, campfire, boulder, wind.
+## A wind zone also has "size". Kinds: dummy, campfire, boulder, wind,
+## hush (which also has "body", its shape).
 static func plan_test_area(w: int, h: int) -> Array:
 	var area := test_area(w, h)
 	if area.size == Vector2i.ZERO:
@@ -90,6 +92,10 @@ static func plan_test_area(w: int, h: int) -> Array:
 	out.append({"kind": "campfire", "pos": at.call(13, 1)})
 	for c in [Vector2i(17, 3), Vector2i(18, 5), Vector2i(17, 7)]:
 		out.append({"kind": "boulder", "pos": at.call(c.x, c.y)})
+	var hush_cells := [Vector2i(15, 5), Vector2i(7, 7), Vector2i(3, 8), Vector2i(12, 10), Vector2i(18, 9)]
+	for i in hush_cells.size():
+		var c: Vector2i = hush_cells[i]
+		out.append({"kind": "hush", "pos": at.call(c.x, c.y), "body": i % HushEnemy.BODIES})
 	out.append({"kind": "wind", "pos": Vector2(o + Vector2i(9, 7)) * TILE_SIZE,
 		"size": Vector2(7, 3) * TILE_SIZE})
 	return out
@@ -115,6 +121,11 @@ func add_child_for_plan(p: Dictionary) -> void:
 			var b := Boulder.new()
 			b.position = p["pos"]
 			entities.add_child(b)
+		"hush":
+			var e := HushEnemy.new()
+			e.body = p["body"]
+			e.position = p["pos"]
+			entities.add_child(e)
 		"wind":
 			var z := WindZone.new()
 			z.position = p["pos"]
