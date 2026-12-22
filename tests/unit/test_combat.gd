@@ -392,6 +392,43 @@ func test_every_attack_has_a_step():
 		assert_gt(Elements.stats(m).get("step", 0.0), 0.0, m)
 
 
+# --- Hit-stop never leaves the game in slow motion ---
+
+func _with_hitstop(body: Callable) -> void:
+	var was: bool = Fx.hitstop_enabled
+	Fx.hitstop_enabled = true
+	Fx._next_allowed = 0
+	body.call()
+	Engine.time_scale = 1.0
+	Fx.hitstop_enabled = was
+
+
+func test_hitstop_ends_by_the_real_clock():
+	_with_hitstop(func() -> void:
+		assert_true(Fx.hitstop(0.06, 1000))
+		assert_eq(Engine.time_scale, Fx.HITSTOP_SCALE)
+		Fx.update_hitstop(1030)
+		assert_eq(Engine.time_scale, Fx.HITSTOP_SCALE, "still frozen")
+		Fx.update_hitstop(1061)
+		assert_eq(Engine.time_scale, 1.0, "normal speed again"))
+
+
+func test_rapid_hits_dont_chain_into_slow_motion():
+	_with_hitstop(func() -> void:
+		var now := 5000
+		var frozen_ms := 0
+		# A hit lands every 20 ms for 2 seconds (like many water bolts).
+		for i in 100:
+			Fx.hitstop(0.06, now)
+			Fx.update_hitstop(now)
+			if Engine.time_scale < 1.0:
+				frozen_ms += 20
+			now += 20
+		assert_lt(frozen_ms, 900, "frozen well under half the time (was %d ms)" % frozen_ms)
+		Fx.update_hitstop(now + 1000)
+		assert_eq(Engine.time_scale, 1.0))
+
+
 func test_stance_without_its_element_fizzles():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")

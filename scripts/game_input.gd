@@ -132,6 +132,11 @@ func _ensure_action(action: String, deadzone := 0.2) -> void:
 		InputMap.add_action(action, deadzone)
 
 
+func _process(_delta: float) -> void:
+	# Brings the game back to normal speed after a hit-stop (see Fx).
+	Fx.update_hitstop()
+
+
 func _input(event: InputEvent) -> void:
 	update_aim_mode(event)
 

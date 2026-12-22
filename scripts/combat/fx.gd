@@ -18,28 +18,48 @@ var _t := 0.0
 var _seed := 0.0
 
 
-## Hit-stop: the whole game freezes for a split second when a hit lands,
-## which makes blows feel heavy. Longer for harder hits. Off in headless
-## runs (tests).
+## Hit-stop: the whole game nearly freezes for a split second when a hit
+## lands, which makes blows feel heavy. Longer for harder hits.
+## Normal speed comes back by the real clock: update_hitstop() runs every
+## frame (from the GameInput autoload), so it can't get stuck. A new
+## freeze can't start during one or right after it, so a stream of hits
+## (several water bolts landing in a row) never chains into slow motion.
+## Off in headless runs (tests) unless switched on.
+const HITSTOP_SCALE := 0.05
+## Real milliseconds after a freeze ends before another may start.
+const HITSTOP_GAP_MS := 180
+static var hitstop_enabled := DisplayServer.get_name() != "headless"
 static var _stop_until := 0
+static var _next_allowed := 0
 
 
-static func hitstop(tree: SceneTree, seconds: float) -> void:
-	if tree == null or DisplayServer.get_name() == "headless":
+## Starts a freeze of `seconds` (real time). Returns false if skipped.
+static func hitstop(seconds: float, now := -1) -> bool:
+	if not hitstop_enabled:
+		return false
+	if now < 0:
+		now = Time.get_ticks_msec()
+	if now < _next_allowed:
+		return false
+	_stop_until = now + int(seconds * 1000.0)
+	_next_allowed = _stop_until + HITSTOP_GAP_MS
+	Engine.time_scale = HITSTOP_SCALE
+	return true
+
+
+## Ends the freeze once its real time is up. Call every frame.
+static func update_hitstop(now := -1) -> void:
+	if Engine.time_scale == 1.0:
 		return
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	if until <= _stop_until:
-		return
-	_stop_until = until
-	Engine.time_scale = 0.05
-	tree.create_timer(seconds, true, false, true).timeout.connect(func() -> void:
-		if Time.get_ticks_msec() >= _stop_until - 5:
-			Engine.time_scale = 1.0)
+	if now < 0:
+		now = Time.get_ticks_msec()
+	if now >= _stop_until:
+		Engine.time_scale = 1.0
 
 
 ## A hit landed: hit-stop and a small camera nudge in the blow's direction.
 static func impact(tree: SceneTree, damage: float, dir: Vector2) -> void:
-	hitstop(tree, clampf(0.03 + damage * 0.01, 0.03, 0.1))
+	hitstop(clampf(0.03 + damage * 0.01, 0.03, 0.1))
 	if tree:
 		tree.call_group("camera", "kick", dir, 1.5 + damage * 0.4)
 
