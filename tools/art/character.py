@@ -87,56 +87,59 @@ def head(deg, eyes):
 
 # --- Moving -----------------------------------------------------------------
 
-def _foot(phase, reach, duty, lift, r):
+def _foot(phase, reach, duty, lift, r, roll):
     """Where a foot is in its step. It stays planted for `duty` of the cycle,
-    sliding back at exactly walking speed, then swings through the air."""
+    sliding back at exactly walking speed, then swings through the air.
+    roll = how far the heel comes up behind (degrees); a lot looks like
+    tiptoeing at walking speed."""
     phase %= 1.0
     if phase < duty:
         t = phase / duty
-        heel = 18 * max(0, 1 - t * 4)
-        toe = -38 * max(0, (t - 0.72) / 0.28)
-        return (reach * (1 - 2 * t), r, 1.6 * max(0, (t - 0.72) / 0.28), heel + toe)
+        off = max(0, (t - 0.72) / 0.28)
+        return (reach * (1 - 2 * t), r, roll * 0.04 * off, 16 * max(0, 1 - t * 4) - roll * 0.85 * off)
     t = (phase - duty) / (1 - duty)
     ease = t * t * (3 - 2 * t)
-    return (reach * (2 * ease - 1), r, lift * math.sin(math.pi * min(1, t * 0.9 + 0.1)) + 1.2 * (1 - t),
-            -45 * (1 - t) + 18 * t)
+    return (reach * (2 * ease - 1), r, lift * math.sin(math.pi * min(1, t * 0.9 + 0.1)) + roll * 0.03 * (1 - t),
+            -roll * (1 - t) + 16 * t)
 
 
 # How far a planted foot slides back (each way) and how much of the cycle it
 # stays down. The game steps through the frames by distance walked, using
 # WALK_CYCLE and RUN_CYCLE, so feet grip the ground at any speed.
-WALK_REACH, WALK_DUTY = 6.5, 0.58
-RUN_REACH, RUN_DUTY = 8.0, 0.36
+WALK_REACH, WALK_DUTY = 5.8, 0.56
+RUN_REACH, RUN_DUTY = 7.2, 0.38
 
 
 def walk(i, n=8):
+    """A stroll: back straight, legs nearly straight, arms hanging loose."""
     p = i / n
     s = math.cos(2 * math.pi * p)  # +1: left foot in front
-    bob = -0.9 * math.cos(4 * math.pi * p)
-    return pose(hip=(0, 0.5 * math.sin(2 * math.pi * p), bob - 0.5), lean=5, twist=9 * s, hipyaw=-7 * s,
-                lf=_foot(p, WALK_REACH, WALK_DUTY, 2.2, -1.8),
-                rf=_foot(p + 0.5, WALK_REACH, WALK_DUTY, 2.2, 1.8),
-                lh=(1 - 4.2 * s, -5, -9.2 + 0.7 * abs(s)), rh=(1 + 4.2 * s, 5, -9.2 + 0.7 * abs(s)),
-                sway=(-1.2 - 0.8 * s, 0.4))
+    bob = -0.5 * math.cos(4 * math.pi * p)
+    return pose(hip=(0, 0.4 * math.sin(2 * math.pi * p), bob - 0.1), lean=0, twist=6 * s, hipyaw=-5 * s,
+                lf=_foot(p, WALK_REACH, WALK_DUTY, 1.2, -1.8, 24),
+                rf=_foot(p + 0.5, WALK_REACH, WALK_DUTY, 1.2, 1.8, 24),
+                lh=(0.6 - 3.2 * s, -4.9, -10.2 + 0.4 * abs(s)), rh=(0.6 + 3.2 * s, 4.9, -10.2 + 0.4 * abs(s)),
+                sway=(-0.7 - 0.5 * s, 0.2))
 
 
 def run(i, n=8):
+    """Normal movement: an easy, upright jog with loose arms."""
     p = i / n
     s = math.cos(2 * math.pi * (p - 0.04))
     # Lowest just after a foot lands, highest in the air between steps.
-    bob = -1.5 * math.cos(4 * math.pi * (p - 0.13))
-    return pose(hip=(0.4, 0, bob - 1.0), lean=17, twist=20 * s, hipyaw=-13 * s,
-                lf=_foot(p, RUN_REACH, RUN_DUTY, 6.2, -1.3),
-                rf=_foot(p + 0.5, RUN_REACH, RUN_DUTY, 6.2, 1.3),
-                lh=(1.2 - 5.8 * s, -4.4 + 1.2 * max(0, -s), -5.6 + 2.4 * max(0, -s)),
-                rh=(1.2 + 5.8 * s, 4.4 - 1.2 * max(0, s), -5.6 + 2.4 * max(0, s)),
-                head=(-0.6, 0, 0), sway=(-3.4 - 0.7 * math.cos(4 * math.pi * p), 1.6 + math.sin(4 * math.pi * p)))
+    bob = -0.9 * math.cos(4 * math.pi * (p - 0.13))
+    return pose(hip=(0.2, 0, bob - 0.2), lean=3, twist=9 * s, hipyaw=-8 * s,
+                lf=_foot(p, RUN_REACH, RUN_DUTY, 2.4, -1.6, 32),
+                rf=_foot(p + 0.5, RUN_REACH, RUN_DUTY, 2.4, 1.6, 32),
+                lh=(1.0 - 4.2 * s, -4.8, -9.4 + 1.0 * max(0, -s)),
+                rh=(1.0 + 4.2 * s, 4.8, -9.4 + 1.0 * max(0, s)),
+                sway=(-2 - 0.6 * math.cos(4 * math.pi * p), 0.8 + 0.7 * math.sin(4 * math.pi * p)))
 
 
 def idle(i, n=6):
     b = math.sin(2 * math.pi * i / n)
-    return pose(hip=(0, 0.25, -0.35 + 0.3 * b), lean=2 - b,
-                lh=(1.3, -5.3 - 0.2 * b, -9.5 + 0.35 * b), rh=(1.0, 5.3 + 0.2 * b, -9.5 + 0.35 * b),
+    return pose(hip=(0, 0.25, -0.05 + 0.25 * b), lean=0.5 - 0.8 * b,
+                lh=(0.7, -5.0 - 0.2 * b, -10.2 + 0.3 * b), rh=(0.4, 5.0 + 0.2 * b, -10.2 + 0.3 * b),
                 head=(0, 0, 0.25 * b), sway=(0.35 * b, 0))
 
 
@@ -213,9 +216,9 @@ DASH_IN = mix(run(0), DASH, 0.6)
 SKID = pose(hip=(-2.6, 0, -3.8), lean=-9, twist=-14, hipyaw=-14,
             lf=(5.6, -2.6, 0, 14), rf=(-2.6, 3, 0, 0),
             lh=(4.6, -6.4, -4.4), rh=(-1.4, 7, -5), sway=(3, 1.8))
-STOP = pose(hip=(-0.9, 0, -1.7), lean=-3, twist=-6, hipyaw=-8,
-            lf=(3.2, -2.4, 0, 0), rf=(-1.6, 2.5, 0, 0),
-            lh=(2.4, -5.6, -8.4), rh=(0.6, 5.8, -8.4), sway=(1.8, 0.6))
+STOP = pose(hip=(-0.5, 0, -0.7), lean=-2, twist=-4, hipyaw=-5,
+            lf=(2.6, -2.4, 0, 0), rf=(-1.2, 2.4, 0, 0),
+            lh=(1.6, -5.2, -9.8), rh=(0.2, 5.2, -9.8), sway=(1.4, 0.3))
 
 # name: (frames, seconds each frame lasts, loops). Hits land on the button
 # press, so each strike has one short wind-up frame and is out on the second.

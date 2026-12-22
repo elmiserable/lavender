@@ -41,9 +41,9 @@ MATS = list(RAMPS)
 RAMP_RGBA = np.array([[PAL[c] for c in RAMPS[m]] for m in MATS], dtype=np.uint8)
 
 REST = {
-    "hip": (0, 0, 0), "lean": 2, "bend": 0, "twist": 0, "hipyaw": 0,
+    "hip": (0, 0, 0), "lean": 0.5, "bend": 0, "twist": 0, "hipyaw": 0,
     "lf": (0.4, -2.4, 0, 0), "rf": (-0.4, 2.4, 0, 0),
-    "lh": (1.2, -5.2, -9.6), "rh": (1.2, 5.2, -9.6),
+    "lh": (0.7, -5.0, -10.2), "rh": (0.4, 5.0, -10.2),
     "head": (0, 0, 0), "eyes": 1, "sway": (0, 0),
 }
 
