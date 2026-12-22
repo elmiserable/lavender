@@ -91,13 +91,14 @@ jobs:
       - name: Make the web build load faster
         run: |
           cd build/web
-          cp ../../tools/web_shell/stats.html ../../tools/web_shell/boost.js ../../tools/web_shell/sw.js .
+          cp ../../tools/web_shell/stats.html ../../tools/web_shell/boost.js ../../tools/web_shell/landscape.js ../../tools/web_shell/sw.js .
           # Pre-gzipped engine, unpacked in the browser by boost.js.
           gzip -9 -n -k index.wasm
           # Service worker cache version = hash of the engine files.
           ver=$(cat index.wasm index.js | sha256sum | cut -c1-16)
           sed -i "s/__ENGINE_VERSION__/$ver/" sw.js
           grep -q boost.js index.html
+          grep -q landscape.js index.html && test -f landscape.js
           ls -la
 
       - uses: actions/upload-artifact@v4
