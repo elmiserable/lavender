@@ -122,7 +122,7 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 	_knock = push / Elements.STEP_TIME
 	_knock_left = Elements.STEP_TIME
 	_flash = 1.0
-	_flash_color = Elements.STATS.get(element, Elements.STATS[Elements.TOOL])["color"]
+	_flash_color = Elements.color_of(element)
 	if is_inside_tree():
 		Fx.number(get_parent(), hit_center() + Vector2(0, -18), damage, _flash_color.lightened(0.45))
 		Fx.burst(get_parent(), hit_center(), DUST, 8.0 + damage)

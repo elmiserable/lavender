@@ -81,11 +81,6 @@ func test_closest_boulder_is_used():
 	assert_eq(got["source"], near)
 
 
-func test_elements_hit_harder_than_the_tool():
-	for e in [Elements.EARTH, Elements.WATER, Elements.FIRE]:
-		assert_gt(Elements.stats(e)["damage"], Elements.stats(Elements.TOOL)["damage"], e)
-
-
 # --- Aiming ---
 
 func test_aim_assist_bends_toward_nearby_target():
@@ -117,29 +112,19 @@ func _player_with_combat() -> Node2D:
 	return p
 
 
-func test_tool_hit_only_hits_in_front():
+func test_cone_attack_only_hits_in_front():
 	var player := _player_with_combat()
 	var combat: PlayerCombat = player.get_node("Combat")
 	var front: FakeTarget = autofree(FakeTarget.new())
 	front.position = combat.origin() + Vector2(14, 0)
 	var back: FakeTarget = autofree(FakeTarget.new())
 	back.position = combat.origin() + Vector2(-20, 0)
-	var s := Elements.stats(Elements.TOOL)
-	var n := combat.hit_cone(combat.origin(), Vector2.RIGHT, s, Elements.TOOL, [front, back])
+	var s := Elements.stats(Elements.AIR)
+	var n := combat.hit_cone(combat.origin(), Vector2.RIGHT, s, Elements.AIR, [front, back])
 	assert_eq(n, 1)
 	assert_eq(front.hits.size(), 1)
 	assert_eq(back.hits.size(), 0)
-	assert_eq(front.hits[0][2], Elements.TOOL)
-
-
-func test_tool_hit_works_anywhere_and_has_a_cooldown():
-	var player := _player_with_combat()
-	var combat: PlayerCombat = player.get_node("Combat")
-	combat.aim_dir = Vector2.RIGHT
-	assert_true(combat.tool_hit())
-	assert_false(combat.tool_hit(), "too soon")
-	combat.cooldown_left = 0.0
-	assert_true(combat.tool_hit())
+	assert_eq(front.hits[0][2], Elements.AIR)
 
 
 # --- Earth's three attacks ---
@@ -441,8 +426,8 @@ func test_switching_stances():
 	assert_eq(combat.stance, Elements.WATER)
 	combat.cycle_stance(-2)
 	assert_eq(combat.stance, Elements.AIR, "wraps around")
-	combat.set_stance(Elements.TOOL)
-	assert_eq(combat.stance, Elements.AIR, "the tool is not a stance")
+	combat.set_stance("nonsense")
+	assert_eq(combat.stance, Elements.AIR, "only the four elements are stances")
 
 
 func test_projectile_hits_target_in_its_path():
@@ -525,7 +510,7 @@ func test_world_finds_the_pond():
 # --- Controls ---
 
 func test_attack_and_aim_actions_exist():
-	for a in ["attack", "attack_heavy", "attack_aoe", "tool_hit", "aim_left", "aim_right", "aim_up", "aim_down",
+	for a in ["attack", "attack_heavy", "attack_aoe", "aim_left", "aim_right", "aim_up", "aim_down",
 			"stance_next", "stance_prev", "stance_0", "stance_1", "stance_2", "stance_3"]:
 		assert_true(InputMap.has_action(a), a)
 
@@ -557,7 +542,7 @@ func test_touch_tap_and_drag_attack():
 	assert_eq(GameInput.take_touch_attack(), "aoe")
 
 
-func test_touch_stance_and_tool_buttons():
+func test_touch_stance_buttons():
 	var tc: Control = autofree(Touch.new())
 	add_child(tc)
 	tc.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -567,9 +552,6 @@ func test_touch_stance_and_tool_buttons():
 	tc.touch_up(5)
 	assert_eq(GameInput.take_touch_stance(), 2, "third button = fire")
 	assert_eq(GameInput.take_touch_attack(), "", "picking a stance doesn't attack")
-	tc.touch_down(6, tc.tool_center())
-	tc.touch_up(6)
-	assert_true(GameInput.take_touch_tool())
 
 
 func test_touch_buttons_dont_overlap():
@@ -579,7 +561,7 @@ func test_touch_buttons_dont_overlap():
 	tc.size = Vector2(640, 360)
 	var circles := [[tc.slot_center("light"), Touch.ATTACK_RADIUS],
 		[tc.slot_center("heavy"), Touch.SMALL_ATTACK_RADIUS],
-		[tc.slot_center("aoe"), Touch.SMALL_ATTACK_RADIUS], [tc.tool_center(), Touch.TOOL_RADIUS],
+		[tc.slot_center("aoe"), Touch.SMALL_ATTACK_RADIUS],
 		[tc.dash_center(), Touch.DASH_RADIUS]]
 	for i in 4:
 		circles.append([tc.stance_center(i), Touch.STANCE_RADIUS])

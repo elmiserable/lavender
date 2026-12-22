@@ -118,7 +118,7 @@ func _animate(delta: float, input: Vector2) -> void:
 		_anim_time = 0.0
 		_step_index = -1
 	sprite.frame = row * 5 + col
-	sprite.modulate = Color(1.25, 1.15, 1.5) if is_dashing() else Color.WHITE
+	sprite.modulate = Color(1.25, 1.25, 1.2) if is_dashing() else Color.WHITE
 	if is_dashing():
 		_ghost_timer -= delta
 		if _ghost_timer <= 0.0:
@@ -132,7 +132,7 @@ func _puff() -> void:
 		dust.restart()
 
 
-## Leaves a fading lavender copy of the sprite behind (dash afterimage).
+## Leaves a fading teal copy of the sprite behind (dash afterimage).
 func _spawn_ghost() -> void:
 	var parent := get_parent()
 	if parent == null:
@@ -145,7 +145,7 @@ func _spawn_ghost() -> void:
 	g.flip_h = sprite.flip_h
 	g.offset = sprite.offset
 	g.global_position = global_position
-	g.modulate = Color(0.75, 0.6, 1.0, 0.6)
+	g.modulate = Color(0.55, 1.0, 0.85, 0.6)
 	g.z_index = -1
 	parent.add_child(g)
 	var tw := g.create_tween()

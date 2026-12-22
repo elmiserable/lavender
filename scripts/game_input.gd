@@ -4,12 +4,12 @@ extends Node
 ##
 ## Keyboard + mouse: WASD or arrow keys to move, Space or Shift to dash,
 ##   the mouse aims. Attacks: light = left click or J, heavy = right click
-##   or K, AoE = F or L (or middle click). Tool hit = R.
+##   or K, AoE = F or L (or middle click).
 ##   1-4 pick a stance (earth, water, fire, air); Q / E or the mouse wheel
 ##   step through them.
 ## Gamepad: left stick to move, A / bottom button to dash, right stick aims.
 ##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
-##   AoE = B / right face button. Tool hit = LT.
+##   AoE = B / right face button.
 ##   D-pad picks a stance (down earth, left water, right fire, up air);
 ##   LB / RB step through them.
 ## Touch: see touch_controls.gd. It presses the same actions and hands its
@@ -41,7 +41,6 @@ var aim_mode := AimMode.KEYS
 var touch_aim := Vector2.ZERO
 ## Which attack the touch overlay asked for ("" = none waiting).
 var _touch_attack := ""
-var _touch_tool_queued := false
 ## Stance picked on the touch overlay (-1 = none waiting).
 var _touch_stance := -1
 
@@ -89,14 +88,6 @@ func _ready() -> void:
 	_add_key("attack_aoe", KEY_F)
 	_add_key("attack_aoe", KEY_L)
 	_add_button("attack_aoe", JOY_BUTTON_B)
-	# Tool hit.
-	_ensure_action("tool_hit", 0.4)
-	_add_key("tool_hit", KEY_R)
-	var ltrigger := InputEventJoypadMotion.new()
-	ltrigger.axis = JOY_AXIS_TRIGGER_LEFT
-	ltrigger.axis_value = 1.0
-	InputMap.action_add_event("tool_hit", ltrigger)
-
 	_ensure_action("stance_next")
 	_add_key("stance_next", KEY_E)
 	_add_button("stance_next", JOY_BUTTON_RIGHT_SHOULDER)
@@ -178,17 +169,6 @@ func take_touch_attack() -> String:
 	var slot := _touch_attack
 	_touch_attack = ""
 	return slot
-
-
-## Called by the touch overlay's TOOL button.
-func queue_touch_tool() -> void:
-	_touch_tool_queued = true
-
-
-func take_touch_tool() -> bool:
-	var queued := _touch_tool_queued
-	_touch_tool_queued = false
-	return queued
 
 
 ## Called by the touch overlay's stance buttons (index into Elements.ORDER).

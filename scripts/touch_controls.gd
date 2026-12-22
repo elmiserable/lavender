@@ -10,7 +10,6 @@ extends Control
 ##     The buttons dim when the stance's element isn't close by.
 ##   a column of four small buttons on the right edge - pick a stance
 ##                (earth at the bottom, then water, fire, air)
-##   TOOL - the weak tool hit, works anywhere
 ##   DASH - dash
 ## They press the same actions as the keyboard/gamepad, so the player code
 ## doesn't care where input comes from. Hidden on computers without a
@@ -21,7 +20,6 @@ const KNOB_RADIUS := 20.0
 const ATTACK_RADIUS := 34.0
 const SMALL_ATTACK_RADIUS := 22.0
 const DASH_RADIUS := 22.0
-const TOOL_RADIUS := 20.0
 const STANCE_RADIUS := 15.0
 ## Drags shorter than this count as a tap.
 const AIM_DEADZONE := 10.0
@@ -36,7 +34,6 @@ var _dash_finger := -1
 var _attack_finger := -1
 var _attack_slot := ""
 var _attack_offset := Vector2.ZERO
-var _tool_finger := -1
 
 
 func _ready() -> void:
@@ -72,10 +69,6 @@ func attack_center() -> Vector2:
 
 func dash_center() -> Vector2:
 	return Vector2(size.x - 190.0, size.y - 36.0)
-
-
-func tool_center() -> Vector2:
-	return Vector2(size.x - 200.0, size.y - 100.0)
 
 
 ## Centre of stance button i (order of Elements.ORDER), bottom to top.
@@ -115,10 +108,7 @@ func touch_down(index: int, pos: Vector2) -> void:
 				GameInput.touch_aim = Vector2.ZERO
 				queue_redraw()
 				return
-	if pos.distance_to(tool_center()) < TOOL_RADIUS * 1.4:
-		_tool_finger = index
-		GameInput.queue_touch_tool()
-	elif pos.distance_to(dash_center()) < DASH_RADIUS * 1.4:
+	if pos.distance_to(dash_center()) < DASH_RADIUS * 1.4:
 		_dash_finger = index
 		Input.action_press("dash")
 	elif pos.x < size.x * 0.5 and _stick_finger == -1:
@@ -149,8 +139,6 @@ func touch_up(index: int) -> void:
 	elif index == _dash_finger:
 		_dash_finger = -1
 		Input.action_release("dash")
-	elif index == _tool_finger:
-		_tool_finger = -1
 	elif index == _attack_finger:
 		_attack_finger = -1
 		var dir := _attack_offset.normalized() if _attack_offset.length() > AIM_DEADZONE \
@@ -229,9 +217,6 @@ func _draw() -> void:
 			draw_circle(sc + Vector2(STANCE_RADIUS - 3, -STANCE_RADIUS + 3), 3.0, Color(1, 1, 0.7))
 		draw_string(font, sc + Vector2(-20, 3), Elements.NAMES[e].to_upper(),
 			HORIZONTAL_ALIGNMENT_CENTER, 40, 8, Color.WHITE)
-
-	draw_circle(tool_center(), TOOL_RADIUS, Color(0.95, 0.92, 0.85, 0.45 if _tool_finger != -1 else 0.25))
-	draw_string(font, tool_center() + Vector2(-20, 4), "TOOL", HORIZONTAL_ALIGNMENT_CENTER, 40, 10, Color.WHITE)
 
 	var pressed := _dash_finger != -1
 	draw_circle(dash_center(), DASH_RADIUS, Color(1, 0.8, 0.3, 0.6 if pressed else 0.35))

@@ -1,10 +1,10 @@
 class_name Fx
 extends Node2D
-## Short-lived combat visuals drawn in code: the tool swing, the gust of
+## Short-lived combat visuals drawn in code: the gust of
 ## air, the line showing power being pulled from a source, impact bursts
 ## floating damage numbers, and the fizzle when an element isn't near. Each one fades out and removes itself.
 
-enum Kind { SWING, GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE, DIRT, HOLE }
+enum Kind { GUST, PULL, BURST, NUMBER, FIZZLE, SHOCKWAVE, DIRT, HOLE }
 
 var kind := Kind.BURST
 var color := Color.WHITE
@@ -54,14 +54,6 @@ static func spawn(parent: Node, fx_kind: Kind, pos: Vector2, fx_color: Color,
 	f._seed = randf() * 10.0
 	parent.add_child(f)
 	f.global_position = pos
-	return f
-
-
-static func swing(parent: Node, pos: Vector2, d: Vector2, r: float, a: float, c: Color) -> Fx:
-	var f := spawn(parent, Kind.SWING, pos, c, 0.16)
-	f.dir = d
-	f.reach = r
-	f.arc = a
 	return f
 
 
@@ -130,12 +122,6 @@ func _draw() -> void:
 	var c := color
 	c.a = 1.0 - p
 	match kind:
-		Kind.SWING:
-			# A crescent sweeping across the arc.
-			var a0 := dir.angle() - deg_to_rad(arc) * 0.5
-			var sweep := deg_to_rad(arc) * minf(1.0, p * 2.5)
-			draw_arc(Vector2.ZERO, reach, a0, a0 + sweep, 10, c, 3.0)
-			draw_arc(Vector2.ZERO, reach - 4.0, a0, a0 + sweep, 10, Color(c, c.a * 0.5), 2.0)
 		Kind.GUST:
 			# Streaks rushing outward through the cone.
 			for i in 7:

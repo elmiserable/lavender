@@ -15,7 +15,7 @@ and GDScript.
 - A player who walks in 8 directions and can **dash** (short burst of speed with a cooldown).
 - **Combat prototype** (element idea): four stances, earth, water, fire
   and air, that you switch between. Each stance gets three attacks: light,
-  AoE and heavy. The weak tool hit is a separate button and always works.
+  AoE and heavy.
   - Earth (done, works anywhere): light = spray dry dirt in a cone that stuns
     for a second; AoE = slam the ground, damaging and stunning
     everything around you; heavy = a nearby boulder lifts off and flies at the enemy (it
@@ -40,14 +40,14 @@ and GDScript.
   game for a split second (hit-stop) and nudge the camera.
 - Controls (all three work at once, the game follows whatever you touch last):
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
-    or J, heavy = right click or K, AoE = F / L / middle click, tool = R.
+    or J, heavy = right click or K, AoE = F / L / middle click.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash.
   - Controller: left stick to move, right stick to aim (light aim assist).
-    Light = X (or RT), heavy = Y, AoE = B, tool = LT. Stance: D-pad (down
+    Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down
     earth, left water, right fire, up air) or LB / RB. A to dash.
   - Touch: left half of the screen is a joystick. Bottom right: LIGHT,
     HEAVY (tap = the way you face with aim assist, or drag out to aim and
-    let go) and AOE; stance buttons up the right edge; TOOL and DASH.
+    let go) and AOE; stance buttons up the right edge; DASH.
     Always landscape: held upright, the game is drawn sideways, and on Android
     the first tap also goes fullscreen and locks landscape
     (`tools/web_shell/landscape.js`).

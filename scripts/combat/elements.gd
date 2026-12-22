@@ -1,7 +1,6 @@
 class_name Elements
 extends RefCounted
-## The four elements and the plain tool hit, with their numbers in one place,
-## and the rule for which one you can use right now.
+## The four elements, with their numbers in one place, and the rule for which one you can use right now.
 ##
 ## Stances: you switch between the four elements. Each stance has three
 ## attack buttons: light, AoE and heavy (see MOVES).
@@ -10,7 +9,6 @@ extends RefCounted
 ## there is none, a small rock pulled from beside you.
 ## Water, fire and air only work near their source; otherwise the attack
 ## fizzles with no effect. They only have their light attack so far.
-## The tool hit is its own button and always works.
 ## Sources:
 ##   Earth - a boulder lying nearby (it gets thrown)
 ##   Water - a body of water nearby
@@ -19,7 +17,6 @@ extends RefCounted
 ##
 ## All numbers are first guesses to be tuned by playing.
 
-const TOOL := "tool"
 ## Earth's moves (they're attacks, not elements, but share the STATS table).
 const EARTH_DIRT := "earth_dirt"
 const EARTH_SLAM := "earth_slam"
@@ -37,8 +34,7 @@ const WATER := "water"
 const FIRE := "fire"
 const AIR := "air"
 
-## kind: "swing" = short arc right in front of you, "bolt" = flies forward,
-##       "gust" = wide cone push, "dirt" = spray of dry dirt in a cone,
+## kind: "bolt" = flies forward, "gust" = wide cone push, "dirt" = spray of dry dirt in a cone,
 ##       "slam" = ring all around you.
 ## stun: seconds a hit target is stunned (optional).
 ## element: which element a move belongs to (for colours and hit effects).
@@ -47,8 +43,6 @@ const AIR := "air"
 ##       moves you this far forward, and whatever it hits is knocked back by
 ##       the same amount, both over STEP_TIME seconds.
 const STATS := {
-	TOOL: {"kind": "swing", "damage": 1.0, "range": 24.0, "arc": 110.0,
-		"step": 4.0, "cooldown": 0.3, "color": Color(0.95, 0.92, 0.85)},
 	EARTH: {"kind": "bolt", "damage": 6.0, "speed": 210.0, "range": 150.0, "radius": 7.0,
 		"step": 8.0, "cooldown": 0.7, "reach": 44.0, "color": Color(0.62, 0.55, 0.5)},
 	WATER: {"kind": "bolt", "damage": 3.0, "speed": 270.0, "range": 140.0, "radius": 5.0,
@@ -65,11 +59,16 @@ const STATS := {
 		"step": 7.0, "cooldown": 0.5, "reach": 0.0, "color": Color(0.85, 0.95, 1.0)},
 }
 
-const NAMES := {TOOL: "Tool", EARTH: "Earth", WATER: "Water", FIRE: "Fire", AIR: "Air"}
+const NAMES := {EARTH: "Earth", WATER: "Water", FIRE: "Fire", AIR: "Air"}
 
 
 static func stats(move: String) -> Dictionary:
 	return STATS[move]
+
+
+## The colour of a move or element (white if unknown).
+static func color_of(move: String) -> Color:
+	return STATS[move]["color"] if STATS.has(move) else Color.WHITE
 
 
 ## Which element a move belongs to ("earth_slam" -> "earth").

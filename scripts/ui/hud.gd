@@ -4,10 +4,10 @@ extends Control
 ## controls for the device you're using.
 
 const HINTS := {
-	GameInput.AimMode.KEYS: "Stance 1-4 / Q E   Light J   Heavy K   AoE F   Tool R   Dash Space",
-	GameInput.AimMode.MOUSE: "Stance 1-4 / wheel   Light: left click   Heavy: right click   AoE: F   Tool: R",
-	GameInput.AimMode.STICK: "Stance: D-pad / LB RB   Light: X   Heavy: Y   AoE: B   Tool: LT   Dash: A",
-	GameInput.AimMode.TOUCH: "Stance: right-edge buttons. LIGHT / HEAVY: tap or drag to aim. TOOL works anywhere.",
+	GameInput.AimMode.KEYS: "Stance 1-4 / Q E   Light J   Heavy K   AoE F   Dash Space",
+	GameInput.AimMode.MOUSE: "Stance 1-4 / wheel   Light: left click   Heavy: right click   AoE: F",
+	GameInput.AimMode.STICK: "Stance: D-pad / LB RB   Light: X   Heavy: Y   AoE: B   Dash: A",
+	GameInput.AimMode.TOUCH: "Stance: right-edge buttons. LIGHT / HEAVY: tap or drag to aim.",
 }
 
 

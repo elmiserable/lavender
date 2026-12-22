@@ -63,7 +63,7 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 	_flash = 1.0
 	_tilt_speed += clampf(push.x * 0.08, -0.9, 0.9) + signf(push.x) * 0.15
 	_shove += push.limit_length(16.0)
-	var c: Color = Elements.STATS.get(element, Elements.STATS[Elements.TOOL])["color"]
+	var c: Color = Elements.color_of(element)
 	if is_inside_tree():
 		Fx.number(get_parent(), hit_center() + Vector2(0, -22), damage, c.lightened(0.45))
 		Fx.burst(get_parent(), hit_center(), c, 6.0 + damage)
@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 	_shove = _shove.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * delta))
 	sprite.position = _shove
 	_flash = maxf(0.0, _flash - delta * 6.0)
-	var c: Color = Elements.STATS.get(last_element, Elements.STATS[Elements.TOOL])["color"]
+	var c: Color = Elements.color_of(last_element)
 	sprite.modulate = Color.WHITE.lerp(Color(c.r * 2.0, c.g * 2.0, c.b * 2.0), _flash)
 	if _since_hit < heal_delay + 0.1:
 		queue_redraw()

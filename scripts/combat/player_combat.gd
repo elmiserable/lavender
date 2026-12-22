@@ -10,7 +10,7 @@ extends Node2D
 ## throwing a nearby boulder, or a small rock if none is near (heavy).
 ## Water, fire and air only work if their source is close by (see
 ## Elements.find_source), otherwise they fizzle; so far they only have a
-## light attack. The tool hit is a separate button that always works.
+## light attack.
 ##
 ## Combos: pressing light again soon after a light attack chains it, up
 ## to three steps. Earth's heavy without a boulder (ripping a rock out of
@@ -95,14 +95,11 @@ func _physics_process(delta: float) -> void:
 		slot = touch_slot
 		if GameInput.touch_aim != Vector2.ZERO:
 			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
-	var wants_tool := Input.is_action_just_pressed("tool_hit") or GameInput.take_touch_tool()
 	if slot == "" and _buffered_slot != "" and cooldown_left <= 0.0:
 		slot = _buffered_slot
 	if slot != "":
 		_buffered_slot = ""
 		attack(slot)
-	elif wants_tool:
-		tool_hit()
 	queue_redraw()
 
 
@@ -274,14 +271,6 @@ static func combo_stats(s: Dictionary, step: int) -> Dictionary:
 	return out
 
 
-## The weak tool hit. Works anywhere, in any stance.
-func tool_hit() -> bool:
-	if cooldown_left > 0.0:
-		return false
-	reset_combo()
-	return _use(Elements.TOOL)
-
-
 ## Does a move. step > 0 means a light combo step (3 = finisher).
 func _use(move: String, step := 0) -> bool:
 	var element := Elements.element_of(move)
@@ -304,9 +293,6 @@ func _use(move: String, step := 0) -> bool:
 	var fx_parent := get_parent().get_parent()
 	var targets := get_tree().get_nodes_in_group("targets")
 	match s["kind"]:
-		"swing":
-			Fx.swing(fx_parent, start, dir, s["range"], s["arc"], s["color"])
-			hit_cone(start, dir, s, element, targets)
 		"gust":
 			Fx.gust(fx_parent, start, dir.rotated(fx_turn), s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)

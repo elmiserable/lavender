@@ -12,7 +12,8 @@ from pixel import PAL, canvas, from_ascii, outline, paste, save
 FW, FH = 16, 24
 
 KEYS = {
-    "H": PAL["v1"], "h": PAL["v0"], "k": PAL["v2"], "K": PAL["v3"],
+    # Brown hair: nothing lavender on the player, that colour is the Hush.
+    "H": PAL["k1"], "h": PAL["k0"], "k": PAL["k2"], "K": PAL["k3"],
     "S": PAL["sk2"], "s": PAL["sk1"], "L": PAL["sk3"],
     "E": PAL["ink"], "b": PAL["pink"],
     "T": PAL["teal2"], "t": PAL["teal1"], "U": PAL["teal3"], "D": PAL["teal0"],
