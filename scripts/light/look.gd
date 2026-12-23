@@ -155,6 +155,9 @@ static func block_light(parent: Node2D, size: Vector2, at := Vector2.ZERO) -> vo
 	var h := size / 2.0
 	p.polygon = PackedVector2Array([Vector2(-h.x, 0), Vector2(-h.x * 0.6, -h.y), Vector2(h.x * 0.6, -h.y),
 		Vector2(h.x, 0), Vector2(h.x * 0.6, h.y), Vector2(-h.x * 0.6, h.y)])
+	# Only the sides facing a light block it. So a fire inside the footprint
+	# (a burning crate, or someone standing in flames) still lights the ground.
+	p.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE
 	o.occluder = p
 	o.position = at
 	o.occluder_light_mask = LIT_GROUND

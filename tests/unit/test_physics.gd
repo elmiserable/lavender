@@ -269,6 +269,73 @@ func test_burnt_grass_grows_back():
 	assert_eq(g.sprite.get_meta("grown"), 1.0)
 
 
+# --- Shadows from fires ---
+
+const VIEW := Rect2(0, 0, 200, 200)
+
+
+func _fire(energy: float, at := Vector2(100, 100)) -> Glow:
+	var home: Node2D = add_child_autofree(Node2D.new())
+	home.position = at
+	var g := Glow.burn(home, 50.0, energy)
+	g.set_process(false)  # the test moves time itself
+	return g
+
+
+func _let_shadows_settle(fires: Array) -> void:
+	for i in 10:
+		Glow.pick_shadows(VIEW)
+		for g: Glow in fires:
+			g._update_shadow(0.05)
+
+
+func test_only_the_biggest_fires_throw_shadows():
+	Quality.level = Quality.Level.HIGH
+	var fires := []
+	for e in [0.5, 1.4, 0.6, 1.2, 1.0]:
+		fires.append(_fire(e))
+	var hidden := _fire(9.0, Vector2(2000, 100))
+	fires.append(hidden)
+	_let_shadows_settle(fires)
+	assert_eq(fires.map(func(g): return g.throws_shadows()), [false, true, false, true, true, false])
+	fires[0]._full_energy = 3.0
+	_let_shadows_settle(fires)
+	assert_true(fires[0].throws_shadows(), "it grew past the others")
+	assert_eq(Glow.shadow_count(), Quality.max_fire_shadows)
+
+
+func test_similar_fires_dont_swap_shadows_back_and_forth():
+	Quality.level = Quality.Level.HIGH
+	var fires := [_fire(1.0), _fire(1.0), _fire(1.0)]
+	_let_shadows_settle(fires)
+	var late := _fire(1.1)
+	_let_shadows_settle(fires + [late])
+	assert_false(late.throws_shadows())
+
+
+func test_no_fire_shadows_on_phones():
+	var g := _fire(1.0)
+	Quality.level = Quality.Level.HIGH
+	_let_shadows_settle([g])
+	assert_true(g.throws_shadows())
+	Quality.level = Quality.Level.MEDIUM
+	_let_shadows_settle([g])
+	assert_false(g.throws_shadows())
+	assert_eq(g.range_item_cull_mask, Look.LIT_STANDING | Look.LIT_GROUND, "lights the ground itself again")
+	Quality.level = Quality.Level.HIGH
+
+
+func test_burning_things_and_fire_bolts_are_fires_but_water_isnt():
+	var c := _loose("crate")
+	c.ignite()
+	assert_true(c._glow.is_fire)
+	for e in [Elements.FIRE, Elements.WATER]:
+		var p := Projectile.create(e, Vector2.ZERO, Vector2.RIGHT)
+		add_child_autofree(p)
+		for g in p.find_children("*", "PointLight2D", true, false):
+			assert_eq(g.is_fire, e == Elements.FIRE)
+
+
 # --- Keeping it smooth ---
 
 func test_quality_steps_down_only_when_slow_for_long():

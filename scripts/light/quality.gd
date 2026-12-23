@@ -12,6 +12,8 @@ var level := Level.HIGH:
 ## What the levels switch.
 var reflections := true
 var fire_shadows := true
+## How many fires besides campfires may throw shadows at once (see Glow).
+var max_fire_shadows := 3
 ## How many lights from fires and attacks may shine at once.
 var max_lights := 10
 
@@ -30,6 +32,7 @@ func _ready() -> void:
 func _apply() -> void:
 	reflections = level != Level.LOW
 	fire_shadows = level == Level.HIGH
+	max_fire_shadows = 3 if fire_shadows else 0
 	max_lights = [3, 6, 10][level]
 
 

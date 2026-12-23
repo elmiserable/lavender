@@ -71,7 +71,7 @@ func set_rock_texture(tex: Texture2D) -> void:
 
 func _ready() -> void:
 	if element == Elements.FIRE:
-		Glow.carry(self, Color(1.0, 0.5, 0.18), 60.0, 1.1, 0.25)
+		Glow.burn(self, 60.0, 1.1, 0.25, Vector2(0, height))
 	elif element == Elements.WATER:
 		Glow.carry(self, Color(0.45, 0.75, 1.0), 40.0, 0.45, 0.0)
 
@@ -190,7 +190,9 @@ func _finish(hit_something: bool) -> void:
 		Fx.burst(get_parent(), position, color, 9.0)
 		var ground := position + Vector2(0, height)
 		if element == Elements.FIRE:
-			Glow.flash(get_parent(), position, Color(1.0, 0.6, 0.3), 80.0, 1.6, 0.35)
+			var blaze := Glow.flash(get_parent(), position, Color(1.0, 0.6, 0.3), 80.0, 1.6, 0.35)
+			if blaze:
+				blaze.make_fire(Vector2(0, height))
 			Sound.play_at("ignite", ground, -5.0)
 		elif element == Elements.WATER:
 			Glow.flash(get_parent(), position, Color(0.5, 0.8, 1.0), 54.0, 0.7, 0.25)

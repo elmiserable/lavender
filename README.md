@@ -17,7 +17,8 @@ and GDScript.
   see-through when you walk behind them.
 - **Light and shade**: a warm low sun over cool shade. Everything throws a
   long shadow that falls across whatever it lands on, clouds drift over,
-  campfires and fire attacks light up their surroundings, and lights pick out
+  fires and fire attacks light up their surroundings (on a computer the
+  biggest few also throw flickering shadows), and lights pick out
   the shape of each thing (normal maps, made by `tools/art/normals.py`).
   Water mirrors what stands beside it and ripples where something hits it.
 - **Things have weight**: crates, barrels, rocks and boulders can be pushed

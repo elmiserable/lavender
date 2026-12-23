@@ -55,6 +55,8 @@ var _drawn := {}
 var _flames: Array[Sprite2D] = []
 var _flame_home: Node2D
 var _glows: Array[Glow] = []
+## Light -> the middle of the flames it belongs to.
+var _glow_goals := {}
 
 
 ## The map's field, or null (in tests, or before the world is built).
@@ -189,6 +191,8 @@ func _physics_process(delta: float) -> void:
 	for i in _flames.size():
 		if _flames[i].visible:
 			_flames[i].frame = int(Time.get_ticks_msec() / 90.0 + i * 1.7) % 4
+	for glow in _glows:
+		glow.position = glow.position.lerp(_glow_goals[glow], 1.0 - exp(-6.0 * delta))
 
 
 ## One step of all the rules.
@@ -351,15 +355,30 @@ func _flame(i: int) -> Sprite2D:
 	return _flames[i]
 
 
-## One light for each cluster of flames, stronger for bigger fires.
+## One light for each cluster of flames, stronger for bigger fires. Each light
+## stays with the cluster nearest to it and glides along as that spreads, so
+## its shadows move smoothly.
 func _place_glows(groups: Array) -> void:
-	while _glows.size() > groups.size():
-		_glows.pop_back().queue_free()
-	for i in groups.size():
-		if i >= _glows.size():
-			var g := Glow.carry(self, Color(1.0, 0.5, 0.18), 62.0, 0.8, 0.3)
-			if g == null:
-				return
-			_glows.append(g)
-		_glows[i].position = groups[i][0] / groups[i][1] + Vector2(0, -4)
-		_glows[i]._full_energy = clampf(0.5 + groups[i][1] * 0.07, 0.5, 1.5)
+	var free_glows := _glows.duplicate()
+	for g in groups:
+		var at: Vector2 = g[0] / g[1]
+		var glow: Glow = null
+		for other: Glow in free_glows:
+			if glow == null or _glow_goals[other].distance_to(at) < _glow_goals[glow].distance_to(at):
+				glow = other
+		if glow:
+			free_glows.erase(glow)
+		else:
+			glow = Glow.burn(self, 62.0, 0.8)
+			if glow == null:
+				continue
+			glow.position = at
+			glow.reset_physics_interpolation()
+			_glows.append(glow)
+		_glow_goals[glow] = at
+		glow._full_energy = clampf(0.6 + g[1] * 0.07, 0.6, 1.6)
+		glow.set_radius(minf(62.0 + g[1] * 2.5, 112.0))
+	for glow: Glow in free_glows:
+		_glows.erase(glow)
+		_glow_goals.erase(glow)
+		glow.queue_free()

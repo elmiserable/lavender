@@ -143,7 +143,7 @@ func ignite() -> void:
 	_flame.scale = Vector2(1.3, 1.2)
 	_flame.material = Look.plain()
 	add_child(_flame)
-	_glow = Glow.carry(self, Color(1.0, 0.5, 0.18), 56.0, 0.8, 0.3)
+	_glow = Glow.burn(self, 56.0, 0.8, 0.3, Vector2(0, -KINDS[kind]["size"].y / 2.0))
 	add_to_group("fire_sources")
 
 

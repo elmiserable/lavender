@@ -151,7 +151,7 @@ func has_source() -> bool:
 
 ## True if a boulder is in reach to throw (earth's heavy attack).
 func boulder_near() -> bool:
-	return stance == Elements.EARTH and available["source"] is Boulder
+	return stance == Elements.EARTH and is_instance_valid(available["source"]) and available["source"] is Boulder
 
 
 ## Looks around for element sources.

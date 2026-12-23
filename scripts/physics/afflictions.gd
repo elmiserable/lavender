@@ -56,7 +56,7 @@ func ignite() -> void:
 			add_child(_flame)
 		_flame.visible = true
 		if is_inside_tree():
-			_glow = Glow.carry(self, Color(1.0, 0.5, 0.18), 48.0, 0.75, 0.3)
+			_glow = Glow.burn(self, 48.0, 0.75, 0.3, Vector2(0, -2))
 	burn_left = BURN_TIME
 
 
