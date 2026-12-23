@@ -35,6 +35,10 @@ and GDScript.
   and rumble on a controller or a phone.
 - Extras such as reflections and fire shadows step down by themselves
   when a device can't keep up (`scripts/light/quality.gd`).
+- Phones draw a lighter picture: at most 1.5 pixels per page pixel instead of
+  every one the screen has (`tools/web_shell/pixels.js`).
+- A speed readout: frames per second, slowest frame, picture size. On a phone
+  a second press draws every pixel, to compare.
 - A player with a real skeleton under the pixels: `tools/art/rig.py` turns
   poses into pixel art from any angle, `tools/art/character.py` holds his
   face and poses. He turns through 8 directions, walks, strolls, skids to a
@@ -80,15 +84,17 @@ and GDScript.
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash,
-    hold C to stroll.
+    hold C to stroll. F3 shows the speed readout.
   - Controller: left stick to move (tilt a little to
     walk), right stick to aim (light aim assist).
     Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down
     earth, left water, right fire, up air) or LB / RB. A to dash.
+    View / Select shows the speed readout.
   - Touch: left half of the screen is a joystick (drag a little to
     walk). Bottom right: LIGHT,
     HEAVY (tap = the way you face with aim assist, or drag out to aim and
-    let go) and AOE; stance buttons up the right edge; DASH.
+    let go) and AOE; stance buttons up the right edge; DASH;
+    FPS in the top right corner shows the speed readout.
     Always landscape: held upright, the game is drawn sideways, and on Android
     the first tap also goes fullscreen and locks landscape
     (`tools/web_shell/landscape.js`).
@@ -104,6 +110,7 @@ and GDScript.
 | `scripts/light/` | How things look lit: `look.gd` = shared materials and "give this a shadow / a reflection", `sun_light.gd` = colours of sun and shade, `glow.gd` = lights from fires and attacks, `meadow.gd` = moving grass, `water_fx.gd` = ripples, `quality.gd` = what to switch off on slow devices |
 | `scripts/physics/` | How things behave: `element_field.gd` = fire and water on the ground, `loose_body.gd` = things you can push and break, `forces.gd` = what each attack does to its surroundings, `afflictions.gd` = being wet or on fire, `debris.gd` = splinters, sparks, drops and leaves |
 | `scripts/ui/hud.gd` | The corner panel (element in reach, control hints) |
+| `scripts/ui/speed_readout.gd` | How fast the game runs on this device |
 | `scripts/world/dual_grid.gd` | Auto-tiling: rounded edges for water, soil and paths from 16 tiles each |
 | `scripts/props/` | Objects. `prop_library.gd` is the list of every object (picture, shadow, collision); add a line there to add a new object |
 | `shaders/` | Small GPU effects: sun and shade, shadows, reflections, water, moving grass, cloud shadows, vignette |

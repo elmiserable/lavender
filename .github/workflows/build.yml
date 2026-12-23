@@ -91,7 +91,7 @@ jobs:
       - name: Make the web build load faster
         run: |
           cd build/web
-          cp ../../tools/web_shell/stats.html ../../tools/web_shell/boost.js ../../tools/web_shell/landscape.js ../../tools/web_shell/loading.js ../../tools/web_shell/sw.js .
+          cp ../../tools/web_shell/stats.html ../../tools/web_shell/boost.js ../../tools/web_shell/pixels.js ../../tools/web_shell/landscape.js ../../tools/web_shell/loading.js ../../tools/web_shell/sw.js .
           # Same picture as the engine's copy, but less than half the size.
           cp ../../art/splash/title.png index.png
           # The engine's address includes a hash of its contents, so phones
@@ -100,6 +100,7 @@ jobs:
           sed -i "s/__ENGINE_VERSION__/$ver/; s/src=\"index.js\"/src=\"index.js?v=$ver\"/" index.html
           grep -q "boost.js\" data-engine=\"$ver\"" index.html
           grep -q "index.js?v=$ver" index.html
+          grep -q pixels.js index.html && test -f pixels.js
           grep -q landscape.js index.html && test -f landscape.js
           grep -q loading.js index.html && test -f loading.js
           ls -la

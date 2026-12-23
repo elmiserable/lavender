@@ -11,6 +11,7 @@ extends Control
 ##   a column of four small buttons on the right edge - pick a stance
 ##                (earth at the bottom, then water, fire, air)
 ##   DASH - dash
+##   FPS - small, in the top right corner: shows how fast the game runs
 ## They press the same actions as the keyboard/gamepad, so the player code
 ## doesn't care where input comes from. Hidden on computers without a
 ## touchscreen.
@@ -21,6 +22,7 @@ const ATTACK_RADIUS := 34.0
 const SMALL_ATTACK_RADIUS := 22.0
 const DASH_RADIUS := 22.0
 const STANCE_RADIUS := 15.0
+const SPEED_RADIUS := 12.0
 ## Drags shorter than this count as a tap.
 const AIM_DEADZONE := 10.0
 const AIM_RADIUS := 56.0
@@ -30,6 +32,7 @@ var _stick_finger := -1
 var _stick_center := Vector2.ZERO
 var _stick_offset := Vector2.ZERO
 var _dash_finger := -1
+var _speed_finger := -1
 ## The finger on an attack button, which button, and how far it dragged.
 var _attack_finger := -1
 var _attack_slot := ""
@@ -71,6 +74,11 @@ func dash_center() -> Vector2:
 	return Vector2(size.x - 190.0, size.y - 36.0)
 
 
+## Centre of the button for the speed readout.
+func speed_center() -> Vector2:
+	return Vector2(size.x - 20.0, 20.0)
+
+
 ## Centre of stance button i (order of Elements.ORDER), bottom to top.
 func stance_center(i: int) -> Vector2:
 	return Vector2(size.x - 22.0, size.y - 182.0 - i * 34.0)
@@ -94,6 +102,10 @@ func _input(event: InputEvent) -> void:
 
 
 func touch_down(index: int, pos: Vector2) -> void:
+	if pos.distance_to(speed_center()) < SPEED_RADIUS * 1.5:
+		_speed_finger = index
+		Input.action_press("speed_readout")
+		return
 	for i in Elements.ORDER.size():
 		if pos.distance_to(stance_center(i)) < STANCE_RADIUS * 1.25:
 			GameInput.queue_touch_stance(i)
@@ -136,6 +148,9 @@ func touch_up(index: int) -> void:
 		_stick_finger = -1
 		_stick_offset = Vector2.ZERO
 		_apply_stick()
+	elif index == _speed_finger:
+		_speed_finger = -1
+		Input.action_release("speed_readout")
 	elif index == _dash_finger:
 		_dash_finger = -1
 		Input.action_release("dash")
@@ -217,6 +232,10 @@ func _draw() -> void:
 			draw_circle(sc + Vector2(STANCE_RADIUS - 3, -STANCE_RADIUS + 3), 3.0, Color(1, 1, 0.7))
 		draw_string(font, sc + Vector2(-20, 3), Elements.NAMES[e].to_upper(),
 			HORIZONTAL_ALIGNMENT_CENTER, 40, 8, Color.WHITE)
+
+	draw_circle(speed_center(), SPEED_RADIUS, Color(0, 0, 0, 0.25))
+	draw_string(font, speed_center() + Vector2(-15, 3), "FPS",
+		HORIZONTAL_ALIGNMENT_CENTER, 30, 8, Color(1, 1, 1, 0.6))
 
 	var pressed := _dash_finger != -1
 	draw_circle(dash_center(), DASH_RADIUS, Color(1, 0.8, 0.3, 0.6 if pressed else 0.35))

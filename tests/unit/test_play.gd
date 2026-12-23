@@ -173,3 +173,33 @@ func test_water_bolt_puts_out_the_campfire():
 	main.entities.add_child(p)
 	await wait_physics_frames(40)
 	assert_false(fire.is_lit())
+
+
+## The speed readout comes and goes from each device's own button.
+func test_speed_readout_on_every_device():
+	var readout: SpeedReadout = main.get_node("UI/SpeedReadout")
+	var tc := _touch()
+	for how in ["keyboard", "controller", "touch"]:
+		for on in [true, false]:
+			for down in [true, false]:
+				match how:
+					"keyboard":
+						_send_key(KEY_F3, down)
+					"controller":
+						_send_button(JOY_BUTTON_BACK, down)
+					"touch":
+						if down:
+							tc.touch_down(3, tc.speed_center())
+						else:
+							tc.touch_up(3)
+				await wait_process_frames(3)
+			assert_eq(readout.visible, on, how)
+
+
+func test_speed_readout_does_the_sums():
+	var readout: SpeedReadout = main.get_node("UI/SpeedReadout")
+	for i in 24:
+		readout.add_frame(20.0)
+	readout.add_frame(40.0)
+	assert_eq(readout.lines[0], "48 frames per second")
+	assert_eq(readout.lines[1], "Frame 20.8 ms, slowest 40.0 ms")

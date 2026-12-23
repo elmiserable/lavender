@@ -101,6 +101,10 @@ func _ready() -> void:
 	_add_key("stance_prev", KEY_Q)
 	_add_button("stance_prev", JOY_BUTTON_LEFT_SHOULDER)
 	_add_mouse("stance_prev", MOUSE_BUTTON_WHEEL_UP)
+	# Shows how fast the game runs (see SpeedReadout).
+	_ensure_action("speed_readout")
+	_add_key("speed_readout", KEY_F3)
+	_add_button("speed_readout", JOY_BUTTON_BACK)
 	for i in STANCE_KEYS.size():
 		var action: String = "stance_%d" % i
 		_ensure_action(action)
