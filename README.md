@@ -37,6 +37,9 @@ and GDScript.
   when a device can't keep up (`scripts/light/quality.gd`).
 - Phones draw a lighter picture: at most 1.5 pixels per page pixel instead of
   every one the screen has (`tools/web_shell/pixels.js`).
+- The game runs at the same speed at any frame rate, also while a phone
+  switches between 60 and 120 (`run/delta_smoothing` is off in
+  `project.godot`; leave it off).
 - A speed readout: frames per second, slowest frame, picture size. On a phone
   a second press draws every pixel, to compare.
 - A player with a real skeleton under the pixels: `tools/art/rig.py` turns

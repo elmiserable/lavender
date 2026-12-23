@@ -48,3 +48,9 @@ func test_props_build_with_collision():
 	var flowers: Prop = autofree(Prop.create("flowers0"))
 	assert_null(flowers.get_node_or_null("Body"), "you can walk over flowers")
 	assert_lt(flowers.z_index, 0, "flat things never cover the player")
+
+
+## Phones switch between 60 and 120 pictures a second. The engine's smoothing
+## takes a moment to notice, and until then the game runs at double speed.
+func test_game_speed_follows_the_real_clock():
+	assert_false(ProjectSettings.get_setting("application/run/delta_smoothing"))
