@@ -102,16 +102,17 @@ WALK = {
     "foot": {0: 10, 8: 1, 20: 0, 38: 0, 50: -18, 61: -48, 74: -22, 88: 10},
     "stance": 0.60,
     "lean": 1, "twist": 4, "hipyaw": 4,
-    "arm": (-3, 12), "elbow": (12, 5),  # angle in the middle of the swing, and how much it varies
+    "arm": (-6, 15), "elbow": (11, 4),  # angle in the middle of the swing, and how much it varies
 }
-# Normal movement: the same relaxed walk, with slightly longer steps.
+# Normal movement, matched to the SpriteCook test walk that Maziar picked: feet
+# low, short even steps, and arms that hang a little back and swing wide.
 STRIDE = {
-    "hip": {0: 27, 12: 23, 30: 4, 48: -15, 58: -9, 72: 14, 86: 28},
-    "knee": {0: 3, 12: 13, 30: 5, 44: 6, 58: 36, 71: 54, 86: 24, 95: 3},
-    "foot": {0: 12, 8: 1, 20: 0, 36: 0, 48: -18, 59: -44, 73: -22, 88: 6},
+    "hip": {0: 22, 12: 18, 30: 4, 48: -13, 58: -8, 72: 17, 86: 22},
+    "knee": {0: 3, 12: 13, 30: 5, 44: 6, 58: 34, 71: 50, 86: 23, 95: 3},
+    "foot": {0: 7, 8: 1, 20: 0, 36: 0, 48: -6, 59: -22, 73: -11, 88: 5},
     "stance": 0.57,
-    "lean": 2, "twist": 5, "hipyaw": 4,
-    "arm": (-4, 16), "elbow": (15, 7),
+    "lean": 1, "twist": 5, "hipyaw": 4,
+    "arm": (-7, 22), "elbow": (12, 6),
 }
 
 
@@ -171,7 +172,7 @@ def _ground(gait):
 GAIT_FRAMES = 12
 # At full speed the feet may glide this much, which looks calmer than
 # shuffling faster to keep up.
-STRIDE_GLIDE = 1.3
+STRIDE_GLIDE = 1.47
 
 
 def walk(i):
