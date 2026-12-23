@@ -75,6 +75,7 @@ var _buffered_slot := ""
 func _ready() -> void:
 	z_index = 5
 	z_as_relative = false
+	material = Look.plain()
 
 
 func _physics_process(delta: float) -> void:
@@ -304,16 +305,21 @@ func _use(move: String, step := 0) -> bool:
 		"gust":
 			Fx.gust(fx_parent, start, dir.rotated(fx_turn), s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
+			_stir(element, dir, s)
 		"dirt":
 			Fx.dirt(fx_parent, get_parent().global_position + Vector2(0, -3), dir.rotated(fx_turn),
 				s["range"], s["arc"], s["color"])
 			hit_cone(start, dir, s, element, targets)
+			_stir(element, dir, s)
 		"slam":
 			var feet: Vector2 = get_parent().global_position
 			Fx.shockwave(fx_parent, feet, s["range"], s["color"])
 			Fx.burst(fx_parent, feet, s["color"], 14.0)
 			get_tree().call_group("camera", "add_trauma", 0.35)
 			slam_at(feet, s, targets)
+			Forces.blast(get_tree(), element, feet, s["range"], s["damage"])
+			Debris.burst(get_tree(), Debris.EARTH, feet, 14, 2.0, Vector2.ZERO, 1.3)
+			Haptics.pulse(0.9, 0.22)
 		"bolt":
 			var p: Projectile
 			if move == Elements.EARTH:
@@ -327,11 +333,27 @@ func _use(move: String, step := 0) -> bool:
 				p.damage = s["damage"]
 				p.push = s["step"]
 				p.radius = s["radius"]
+				p.height = -BODY_OFFSET.y
+				p.strong = step == COMBO_STEPS
+				_draw_from_water(element)
 			fx_parent.add_child(p)
 	if "facing" in get_parent():
 		get_parent().facing = dir
 	attacked.emit(element, dir)
 	return true
+
+
+## What the attack does to loose things, grass and fires in its cone.
+func _stir(element: String, dir: Vector2, s: Dictionary) -> void:
+	Forces.cone(get_tree(), element, origin(), get_parent().global_position, dir, s["range"], s["arc"],
+		s["damage"])
+
+
+## The water a bolt is made of leaves a ring where it's lifted out.
+func _draw_from_water(element: String) -> void:
+	if element == Elements.WATER:
+		WaterFx.ring(get_tree(), available["point"], 1.0)
+		Debris.burst(get_tree(), Debris.WATER, available["point"], 5, 2.0)
 
 
 ## Which pose the character strikes for a move: alternating strikes for
@@ -409,7 +431,8 @@ func _ripped_rock(start: Vector2, dir: Vector2, s: Dictionary, step: int) -> Pro
 		spot = feet + dir * 16.0
 	var fx_parent := get_parent().get_parent()
 	Fx.hole(fx_parent, spot, s["color"], step == COMBO_STEPS)
-	Fx.burst(fx_parent, spot + Vector2(0, -2), Color(0.55, 0.4, 0.28), 8.0 if step < COMBO_STEPS else 13.0)
+	Debris.burst(get_tree(), Debris.EARTH, spot, 9 if step < COMBO_STEPS else 16, 2.0)
+	Meadow.push(get_tree(), spot, 16.0, 1.0, 0.5)
 	var from := spot + ROCK_OFFSET * 0.5
 	var goal: Vector2 = _heavy_target.hit_center() if _heavy_target else start + dir * s["range"] * 0.8
 	var fly := goal - from

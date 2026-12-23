@@ -13,7 +13,6 @@ extends CharacterBody2D
 signal hit_taken(damage: float, element: String)
 signal defeated
 
-const SHEET := preload("res://art/hush.png")
 ## Rows and columns of the sheet: body shapes, and unsteady frames of each.
 const BODIES := 3
 const FRAMES := 8
@@ -40,6 +39,9 @@ var move_left := 0.0
 var rest_left := 0.0
 
 var sprite: Sprite2D
+## Wet or on fire.
+var afflictions: Afflictions
+var _marks: Node2D
 var _dust: CPUParticles2D
 ## Knock-back in progress: speed, and time left (see Elements.STEP_TIME).
 var _knock := Vector2.ZERO
@@ -60,19 +62,28 @@ func _init() -> void:
 	name = "Hush"
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	collision_layer = 0
-	var sh := Sprite2D.new()
-	sh.texture = preload("res://art/shadow.png")
-	sh.z_index = -1
-	add_child(sh)
+	collision_mask = Layers.SOLID | Layers.WATER_EDGE
+	Look.contact_shadow(self, Vector2(16, 6))
 	_dust = _make_dust()
 	add_child(_dust)
 	sprite = Sprite2D.new()
-	sprite.texture = SHEET
+	sprite.texture = Look.texture("hush")
+	sprite.material = Look.standing()
 	sprite.hframes = FRAMES
 	sprite.vframes = BODIES
 	sprite.centered = false
 	sprite.offset = Vector2(-14, -29)
 	add_child(sprite)
+	Look.cast_shadow(self, sprite)
+	Look.reflect(self, sprite)
+	Look.block_light(self, Vector2(10, 5), Vector2(0, -2))
+	afflictions = Afflictions.new()
+	afflictions.sprite = sprite
+	add_child(afflictions)
+	_marks = Node2D.new()
+	_marks.material = Look.plain()
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = 5.0
@@ -83,6 +94,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("targets")
+	add_to_group("grass_pushers")
 	health = max_health
 	home = global_position
 	# Everyone starts at a different moment, so a group never moves in step.
@@ -145,7 +157,32 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 	hit_taken.emit(damage, element)
 	if health <= 0.0:
 		_fall_apart()
-	queue_redraw()
+	else:
+		afflictions.hit_by(element)
+	_marks.queue_redraw()
+
+
+func ignite() -> void:
+	if health > 0.0:
+		afflictions.ignite()
+
+
+func soak() -> void:
+	afflictions.soak()
+
+
+## Hurt by being on fire: costs health, but doesn't push or stagger.
+func burn_hurt(damage: float) -> void:
+	if health <= 0.0:
+		return
+	health = maxf(0.0, health - damage)
+	_flash = 0.6
+	_flash_color = Elements.color_of(Elements.FIRE)
+	if is_inside_tree():
+		Fx.number(get_parent(), hit_center() + Vector2(0, -18), damage, _flash_color.lightened(0.3))
+	if health <= 0.0:
+		_fall_apart()
+	_marks.queue_redraw()
 
 
 ## Stuns for `seconds` (the longest stun wins).
@@ -159,6 +196,9 @@ func is_stunned() -> bool:
 
 func _fall_apart() -> void:
 	remove_from_group("targets")
+	remove_from_group("grass_pushers")
+	afflictions.put_out()
+	afflictions.set_physics_process(false)
 	set_physics_process(false)
 	_dust.emitting = false
 	defeated.emit()
@@ -178,6 +218,10 @@ func _physics_process(delta: float) -> void:
 	_knock_left = maxf(0.0, _knock_left - delta)
 	velocity = (Vector2.ZERO if knock != Vector2.ZERO else steer(delta)) + knock
 	move_and_slide()
+	for i in get_slide_collision_count():
+		var other := get_slide_collision(i).get_collider()
+		if other is LooseBody and knock != Vector2.ZERO:
+			other.shove(knock * 0.6, 20.0)
 	if get_slide_collision_count() > 0:
 		# Something is in the way: stop here and choose another spot.
 		move_left = 0.0
@@ -225,7 +269,7 @@ func _process(delta: float) -> void:
 		sprite.rotation = _recoil * 0.35 * squash
 	var c := _flash_color
 	sprite.modulate = Color.WHITE.lerp(Color(c.r * 4.0, c.g * 4.0, c.b * 4.0), _flash)
-	queue_redraw()
+	_marks.queue_redraw()
 
 
 ## Jumps to another ragged frame after an uneven pause. Never the same frame
@@ -236,11 +280,11 @@ func _show_new_frame() -> void:
 	_frame_left = randf_range(0.07, 0.2)
 
 
-func _draw() -> void:
+func _draw_marks() -> void:
 	if health <= 0.0:
 		return
 	var top: float = -HEIGHTS[body] - 5.0
 	if is_stunned():
-		TargetMarks.stun_stars(self, Vector2(0, top + 2.0))
+		TargetMarks.stun_stars(_marks, Vector2(0, top + 2.0))
 	if health < max_health:
-		TargetMarks.health_bar(self, Vector2(0, top - 3.0), health / max_health)
+		TargetMarks.health_bar(_marks, Vector2(0, top - 3.0), health / max_health)

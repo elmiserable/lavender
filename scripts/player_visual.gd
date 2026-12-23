@@ -8,6 +8,9 @@ extends Sprite2D
 ## tools/art/character.py. Walking advances by distance covered, not by
 ## time, so the steps fit the ground at any speed.
 
+## A foot touches the ground.
+signal stepped
+
 ## The martial arts poses attacks can use.
 const POSES := ["strike_a", "strike_b", "burst", "slam", "raise"]
 ## Slower than this he strolls, faster he takes long steps. Slower than
@@ -47,7 +50,6 @@ var _blink_in := 2.0
 var _ghost_timer := 0.0
 
 @onready var dust: CPUParticles2D = $"../Dust"
-@onready var shadow: Sprite2D = $"../Shadow"
 @onready var streaks: HandStreaks = $HandStreaks
 
 
@@ -75,7 +77,6 @@ func animate(delta: float, velocity: Vector2, moving: bool, facing: Vector2, das
 	else:
 		_advance(delta)
 	_show()
-	shadow.scale.x = 1.25 if anim == "dash" else 0.95
 	modulate = Color(1.25, 1.25, 1.2) if dashing else Color.WHITE
 	if dashing:
 		_ghost_timer -= delta
@@ -200,7 +201,10 @@ func _turn(delta: float, facing: Vector2) -> void:
 ## Moves along the walk cycle by the distance covered.
 func _step(distance: float) -> void:
 	var cycle := PlayerFrames.STRIDE_CYCLE if anim == "stride" else PlayerFrames.WALK_CYCLE
+	var before := _stride
 	_stride = fmod(_stride + distance / cycle, 1.0)
+	if _stride < before or (before < 0.5 and _stride >= 0.5):
+		stepped.emit()
 	var count: int = PlayerFrames.ANIMS[anim]["times"].size()
 	var next := int(_stride * count)
 	_index = next
@@ -251,8 +255,9 @@ func _spawn_ghost() -> void:
 	g.offset = offset
 	g.modulate = Color(0.55, 1.0, 0.85, 0.6)
 	g.z_index = -1
+	g.material = Look.plain()
+	g.position = parent.to_local(global_position) if parent is Node2D else global_position
 	parent.add_child(g)
-	g.global_position = global_position
 	var tw := g.create_tween()
 	tw.tween_property(g, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(g.queue_free)

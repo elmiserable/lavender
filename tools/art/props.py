@@ -393,6 +393,69 @@ def house():
     return outline(img)
 
 
+TALL_GRASS = 4  # how many different clumps
+
+
+def tall_grass():
+    """Clumps of knee-high grass, side by side (each 14x15). Drawn standing up,
+    so they can sway, part around whoever walks through, and burn."""
+    W, H = 14, 15
+    sheet = canvas(W * TALL_GRASS, H)
+    for k in range(TALL_GRASS):
+        r = np.random.default_rng(60 + k)
+        img = canvas(W, H)
+        order = r.permutation(11)
+        for i in order:
+            root = 2 + i * 0.95
+            height = int(r.integers(5, 12)) - int(abs(i - 5) * 0.5)
+            lean = (i - 5) * 0.32 + r.uniform(-0.9, 0.9)
+            back = i % 3 == 0
+            for step in range(max(4, height)):
+                t = step / max(4, height)
+                x = int(round(root + lean * t * t * 2.2))
+                y = H - 1 - step
+                if not 0 <= x < W:
+                    continue
+                if t < 0.25:
+                    c = PAL["g1"] if i % 2 else hexc("#40794a")
+                elif t < 0.6:
+                    c = PAL["g1"] if back else PAL["g2"]
+                elif t < 0.85:
+                    c = PAL["g2"] if back else PAL["g3"]
+                else:
+                    c = PAL["g3"] if back else PAL["g4"]
+                img[y, x] = c
+            if k == 2 and i % 4 == 1:  # a few seed heads
+                img[max(0, y), min(W - 1, max(0, x))] = PAL["g5"]
+        paste(sheet, img, k * W, 0)
+    return sheet
+
+
+def flame_sheet():
+    """Small flames for burning grass: four frames of 10x14."""
+    W, H = 10, 14
+    sheet = canvas(W * 4, H)
+    for f in range(4):
+        for y in range(H):
+            up = y / (H - 1.0)  # 0 at the tip, 1 at the ground
+            for x in range(W):
+                heat = -9.0
+                for cx, tall, phase in ((4.8, 1.0, 0.0), (1.9, 0.5, 2.0), (7.8, 0.62, 4.1)):
+                    tip = 1.0 - tall * (0.86 + 0.14 * math.sin(f * 1.57 + phase))
+                    if up < tip:
+                        continue
+                    k = (up - tip) / max(0.05, 1.0 - tip)
+                    wob = math.sin(y * 0.8 + f * 1.57 + phase) * 0.9 * (1 - k)
+                    half = 2.3 * math.sin(min(1.0, k * 1.15) * math.pi * 0.62) + 0.35
+                    heat = max(heat, 1.0 - abs(x + 0.5 - cx - wob) / half + k * 0.35)
+                if y > H - 4 and _hash(x, y, 77 + f) < (y - (H - 4)) * 0.3:
+                    continue  # ragged at the bottom, so it sits in the grass
+                if heat > 0.0:
+                    sheet[y, f * W + x] = PAL["glow"] if heat > 1.12 else PAL["yel"] if heat > 0.85 \
+                        else PAL["glow0"] if heat > 0.5 else hexc("#e2662f") if heat > 0.2 else PAL["red"]
+    return sheet
+
+
 def shadow(w, h):
     """Soft-edged oval shadow: two alpha steps, which keeps the pixel look."""
     img = canvas(w, h)
@@ -412,9 +475,15 @@ def light_texture(size=128):
             d = math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
             if d < 1:
                 a = (1 - d) ** 1.6
-                a = round(a * 6) / 6  # banded falloff suits pixel art
+                a = round(a * 40) / 40
                 img[y, x] = (255, 255, 255, int(a * 255))
     return img
+
+
+def noise_picture(size=128):
+    """Plain random greys. shaders/noise.gdshaderinc turns them into soft noise."""
+    grey = np.random.default_rng(5).integers(0, 256, (size, size), dtype=np.uint8)
+    return np.dstack([grey, grey, grey, np.full_like(grey, 255)])
 
 
 def build(out_dir):
@@ -437,5 +506,8 @@ def build(out_dir):
     for k in range(4):
         save(flowers(k), f"{out_dir}/flowers{k}.png")
     save(tuft(), f"{out_dir}/tuft.png")
+    save(tall_grass(), f"{out_dir}/grass_tall.png")
+    save(flame_sheet(), f"{out_dir}/flame.png")
     save(shadow(16, 6), f"{out_dir}/shadow.png")
+    save(noise_picture(), f"{out_dir}/noise.png")
     save(light_texture(), f"{out_dir}/light.png")

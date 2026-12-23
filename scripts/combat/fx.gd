@@ -63,6 +63,7 @@ static func impact(tree: SceneTree, damage: float, dir: Vector2, element := "ear
 	if tree and tree.root.has_node("Sound"):
 		tree.root.get_node("Sound").hit(element, damage)
 	hitstop(clampf(0.03 + damage * 0.01, 0.03, 0.1))
+	Haptics.pulse(clampf(0.25 + damage * 0.09, 0.0, 1.0), clampf(0.08 + damage * 0.015, 0.08, 0.22))
 	if tree:
 		tree.call_group("camera", "kick", dir, 1.5 + damage * 0.4)
 
@@ -75,9 +76,24 @@ static func spawn(parent: Node, fx_kind: Kind, pos: Vector2, fx_color: Color,
 	f.life = fx_life
 	f.z_index = 6
 	f._seed = randf() * 10.0
+	f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if fx_kind == Kind.GUST or fx_kind == Kind.PULL or fx_kind == Kind.NUMBER:
+		f.material = Look.plain()
+	f.position = parent.to_local(pos) if parent is Node2D else pos
 	parent.add_child(f)
-	f.global_position = pos
 	return f
+
+
+## A filled circle made of whole art pixels, so it fits the pixel art.
+static func disc(on: CanvasItem, at: Vector2, radius: float, c: Color) -> void:
+	at = at.round()
+	var r := maxf(0.5, radius)
+	for y in range(-ceili(r), ceili(r)):
+		var half := r * r - (y + 0.5) * (y + 0.5)
+		if half > 0.0:
+			var w := roundf(sqrt(half))
+			if w > 0.0:
+				on.draw_rect(Rect2(at.x - w, at.y + y, w * 2.0, 1.0), c)
 
 
 static func gust(parent: Node, pos: Vector2, d: Vector2, r: float, a: float, c: Color) -> Fx:
@@ -156,11 +172,11 @@ func _draw() -> void:
 			# A dotted stream from the source to the player.
 			for i in 6:
 				var k := fmod(i / 6.0 + p * 1.5, 1.0)
-				draw_circle(to * k + Vector2(0, sin(k * PI) * -6.0), 2.0 * (1.0 - p * 0.5), c)
+				disc(self, to * k + Vector2(0, sin(k * PI) * -6.0), 2.0 * (1.0 - p * 0.5), c)
 		Kind.BURST:
 			for i in 8:
 				var d := Vector2.from_angle(TAU * i / 8.0 + _seed)
-				draw_circle(d * reach * p, 2.0 * (1.0 - p) + 0.5, c)
+				disc(self, d * reach * p, 2.0 * (1.0 - p) + 0.5, c)
 		Kind.SHOCKWAVE:
 			# A flattened ring of dust racing outward along the ground.
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.55))
@@ -169,7 +185,7 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, r * 0.75, 0, TAU, 28, Color(c, c.a * 0.4), 2.0)
 			for i in 10:
 				var d := Vector2.from_angle(TAU * i / 10.0 + _seed)
-				draw_circle(d * r, 2.5 * (1.0 - p) + 0.5, Color(c.darkened(0.2), c.a))
+				disc(self, d * r, 2.5 * (1.0 - p) + 0.5, Color(c.darkened(0.2), c.a))
 			draw_set_transform(Vector2.ZERO)
 		Kind.DIRT:
 			# Clumps and grains fly out fast, slow down and drop to the

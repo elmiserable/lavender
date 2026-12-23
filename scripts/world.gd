@@ -7,7 +7,11 @@ extends Node2D
 ##   Water / Soil / Path - auto-tiled overlays with rounded edges (DualGrid)
 ##   Entities - everything that stands up (player, trees, house), sorted by
 ##              y so lower things draw in front
-##   Clouds  - drifting cloud shadows over everything
+##   Clouds  - drifting cloud shadows (only seen by the shade map, see SunLight)
+##
+## Systems it sets up: SunLight (daylight and shadows), WaterFx (rings and
+## reflections), Meadow (grass that moves), ElementField (fire and water on
+## the ground), Debris (flying bits), Ambience (background sound).
 ##
 ## South-west of the start there's a combat test area: training dummies, a
 ## small pond (water), a campfire (fire), boulders (earth) and a patch of
@@ -31,6 +35,11 @@ const TILE_SIZE := 16
 @onready var clouds: ColorRect = $Clouds
 
 var grid: Array = []
+var sunlight: SunLight
+var water_fx: WaterFx
+var meadow: Meadow
+var field: ElementField
+var debris: Debris
 
 
 func _ready() -> void:
@@ -39,14 +48,16 @@ func _ready() -> void:
 	grid = generate_map(map_width, map_height, map_seed)
 	ground.tile_set = build_ground_tile_set()
 	water_layer.tile_set = DualGrid.make_tile_set(load("res://art/water.png"))
-	soil_layer.tile_set = DualGrid.make_tile_set(load("res://art/soil.png"))
-	path_layer.tile_set = DualGrid.make_tile_set(load("res://art/path.png"))
+	soil_layer.tile_set = DualGrid.make_tile_set(Look.texture("soil"))
+	path_layer.tile_set = DualGrid.make_tile_set(Look.texture("path"))
 	paint(grid)
+	_start_systems()
 	for p in plan_props(grid, map_seed):
-		# Big rocks lying around are boulders you can throw.
-		var node: Node2D = Boulder.new() if p["kind"] == "rock" else Prop.create(p["kind"])
-		node.position = p["pos"]
-		entities.add_child(node)
+		add_object(p["kind"], p["pos"])
+	for p in plan_tall_grass(grid, map_seed):
+		var g := add_object("grass_tall", p["pos"])
+		g.sprite.frame = p["look"]
+		g.sprite.flip_h = p["flip"]
 	for p in plan_test_area(map_width, map_height):
 		add_child_for_plan(p)
 	player.position = map_to_world(spawn_cell(map_width, map_height))
@@ -58,11 +69,63 @@ func _ready() -> void:
 	camera.snap_to_target()
 	if player.has_signal("dashed"):
 		player.dashed.connect(_on_player_dashed)
+	player.visual.stepped.connect(_on_player_stepped)
 
 
 func _on_player_dashed() -> void:
 	camera.kick(player.facing, 5.0)
 	camera.add_trauma(0.25)
+
+
+## Footsteps: a sound that fits the ground, and a ring if it's at the water.
+func _on_player_stepped() -> void:
+	var at := player.global_position
+	var sound := "step_grass"
+	if field.wetness(at) > ElementField.DAMP:
+		sound = "step_wet"
+		Debris.burst(get_tree(), Debris.WATER, at, 2, 1.0, Vector2.ZERO, 0.4)
+	elif tile_at(Vector2i((at / TILE_SIZE).floor())) == Tile.STONE:
+		sound = "step_stone"
+	Sound.play(sound, -15.0, 0.15)
+
+
+func _start_systems() -> void:
+	var size := Vector2i(map_width, map_height) * TILE_SIZE
+	entities.visibility_layer |= Look.LAYER_SHADE
+	visibility_layer |= Look.LAYER_SHADE
+	clouds.visibility_layer = Look.LAYER_SHADE
+	for layer in [ground, water_layer, soil_layer, path_layer]:
+		layer.light_mask = Look.LIT_GROUND
+	sunlight = SunLight.new()
+	add_child(sunlight)
+	water_fx = WaterFx.new()
+	add_child(water_fx)
+	water_fx.setup(water_layer, load("res://art/water.png"), size)
+	meadow = Meadow.new()
+	add_child(meadow)
+	debris = Debris.new()
+	add_child(debris)
+	field = ElementField.new()
+	add_child(field)
+	field.setup(self, size, Tile.GRASS, entities)
+	add_child(Ambience.new())
+
+
+## Puts one object on the map: something you can push (see LooseBody) or a
+## fixed one (see PropLibrary).
+func add_object(kind: String, at: Vector2) -> Node2D:
+	var node: Node2D
+	if kind == "rock":
+		node = Boulder.new()  # big rocks lying around can be thrown
+	elif LooseBody.KINDS.has(kind):
+		node = LooseBody.create(kind)
+	else:
+		node = Prop.create(kind)
+		if PropLibrary.get_def(kind).get("plant", false):
+			meadow.add_plant(node.sprite, at)
+	node.position = at
+	entities.add_child(node)
+	return node
 
 
 static func spawn_cell(w: int, h: int) -> Vector2i:
@@ -77,7 +140,7 @@ static func test_area(w: int, h: int) -> Rect2i:
 
 
 ## What goes in the combat test area: [{kind, pos}] (pos in world pixels).
-## A wind zone also has "size". Kinds: dummy, campfire, boulder, wind,
+## A wind zone also has "size". Kinds: dummy, campfire, boulder, crate, barrel, wind,
 ## hush (which also has "body", its shape).
 static func plan_test_area(w: int, h: int) -> Array:
 	var area := test_area(w, h)
@@ -92,6 +155,11 @@ static func plan_test_area(w: int, h: int) -> Array:
 	out.append({"kind": "campfire", "pos": at.call(13, 1)})
 	for c in [Vector2i(17, 3), Vector2i(18, 5), Vector2i(17, 7)]:
 		out.append({"kind": "boulder", "pos": at.call(c.x, c.y)})
+	# Things to shove, smash and burn.
+	for c in [Vector2i(14, 5), Vector2i(15, 7), Vector2i(8, 9)]:
+		out.append({"kind": "crate", "pos": at.call(c.x, c.y)})
+	for c in [Vector2i(16, 6), Vector2i(7, 9)]:
+		out.append({"kind": "barrel", "pos": at.call(c.x, c.y)})
 	var hush_cells := [Vector2i(15, 5), Vector2i(7, 7), Vector2i(3, 8), Vector2i(12, 10), Vector2i(18, 9)]
 	for i in hush_cells.size():
 		var c: Vector2i = hush_cells[i]
@@ -118,9 +186,9 @@ func add_child_for_plan(p: Dictionary) -> void:
 			f.position = p["pos"]
 			entities.add_child(f)
 		"boulder":
-			var b := Boulder.new()
-			b.position = p["pos"]
-			entities.add_child(b)
+			add_object("rock", p["pos"])
+		"crate", "barrel":
+			add_object(p["kind"], p["pos"])
 		"hush":
 			var e := HushEnemy.new()
 			e.body = p["body"]
@@ -139,9 +207,11 @@ static func build_ground_tile_set() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(TILE_SIZE, TILE_SIZE)
 	ts.add_physics_layer()
+	ts.set_physics_layer_collision_layer(0, Layers.WATER_EDGE)
+	ts.set_physics_layer_collision_mask(0, 0)
 	for source_id in 2:
 		var src := TileSetAtlasSource.new()
-		src.texture = load("res://art/grass.png")
+		src.texture = Look.texture("grass")
 		src.texture_region_size = Vector2i(TILE_SIZE, TILE_SIZE)
 		var count := 8 if source_id == 0 else 1
 		for i in count:
@@ -276,6 +346,39 @@ static func plan_props(g: Array, seed_value: int) -> Array:
 				out.append({"kind": "flowers%d" % (rng.randi() % 4), "pos": pos})
 			elif roll < 0.27:
 				out.append({"kind": "tuft", "pos": pos})
+	return out
+
+
+## Patches of knee-high grass: [{pos, look, flip}]. They follow a soft noise,
+## so there are meadows and clearings, and keep off paths, banks and the
+## spots where you start or where the house and the campfire stand.
+static func plan_tall_grass(g: Array, seed_value: int) -> Array:
+	var h := g.size()
+	var w: int = g[0].size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 104729 + 11
+	var phase := Vector2(rng.randf() * TAU, rng.randf() * TAU)
+	var door := house_cell(w, h)
+	var clear := [Rect2i(door.x - 4, door.y - 6, 8, 8), Rect2i(spawn_cell(w, h) - Vector2i(1, 1), Vector2i(3, 3))]
+	var arena := test_area(w, h)
+	if arena.size != Vector2i.ZERO:
+		clear.append(Rect2i(arena.position + Vector2i(12, 0), Vector2i(3, 3)))
+	var out := []
+	for y in h:
+		for x in w:
+			var c := Vector2i(x, y)
+			if g[y][x] != Tile.GRASS or _near_water(g, x, y) or absi(y - h / 2) <= 1:
+				continue
+			if clear.any(func(r: Rect2i) -> bool: return r.has_point(c)):
+				continue
+			var lush := sin(x * 0.55 + phase.x) + sin(y * 0.7 + phase.y) + sin((x + y) * 0.31 + phase.x * 2.0) \
+				+ sin((x - y) * 0.43 + phase.y * 2.0) * 0.7
+			if lush < 0.9:
+				continue
+			for i in (4 if lush > 1.5 else 2):
+				out.append({
+					"pos": Vector2(x + rng.randf(), y + (i + rng.randf()) / 4.0) * TILE_SIZE,
+					"look": rng.randi() % 4, "flip": rng.randf() < 0.5})
 	return out
 
 

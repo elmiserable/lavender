@@ -28,10 +28,13 @@ var _last_target_pos := Vector2.ZERO
 var _t := 0.0
 
 
+func _init() -> void:
+	process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
+
+
 func _ready() -> void:
 	zoom = Vector2(zoom_level, zoom_level)
 	position_smoothing_enabled = false
-	process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
 	if target:
 		snap_to_target()
 
@@ -43,6 +46,7 @@ func snap_to_target() -> void:
 	_lead = Vector2.ZERO
 	global_position = _focus
 	reset_smoothing()
+	reset_physics_interpolation()
 
 
 ## Keeps the camera inside a rectangle in world pixels.

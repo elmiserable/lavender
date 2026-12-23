@@ -21,20 +21,29 @@ var _flash := 0.0
 ## Seconds left being stunned (shows little stars).
 var stunned_left := 0.0
 var sprite: Sprite2D
+## Wet or on fire.
+var afflictions: Afflictions
+var _marks: Node2D
 
 
 func _init() -> void:
 	name = "Dummy"
-	var sh := Sprite2D.new()
-	sh.texture = preload("res://art/shadow.png")
-	sh.scale = Vector2(0.8, 0.8)
-	sh.z_index = -1
-	add_child(sh)
+	Look.contact_shadow(self, Vector2(13, 5))
 	sprite = Sprite2D.new()
-	sprite.texture = preload("res://art/dummy.png")
+	sprite.texture = Look.texture("dummy")
+	sprite.material = Look.standing()
 	sprite.centered = false
 	sprite.offset = Vector2(-8, -25)
 	add_child(sprite)
+	Look.cast_shadow(self, sprite, true)
+	Look.block_light(self, Vector2(6, 4), Vector2(0, -2))
+	afflictions = Afflictions.new()
+	afflictions.sprite = sprite
+	add_child(afflictions)
+	_marks = Node2D.new()
+	_marks.material = Look.plain()
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
 	var body := StaticBody2D.new()
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
@@ -69,13 +78,34 @@ func take_hit(damage: float, push: Vector2, element: String) -> void:
 		Fx.burst(get_parent(), hit_center(), c, 6.0 + damage)
 		get_tree().call_group("camera", "add_trauma", 0.08 + damage * 0.03)
 	hit_taken.emit(damage, element)
-	queue_redraw()
+	afflictions.hit_by(element)
+	_marks.queue_redraw()
+
+
+func ignite() -> void:
+	afflictions.ignite()
+
+
+func soak() -> void:
+	afflictions.soak()
+
+
+## Hurt by being on fire (it's straw, after all).
+func burn_hurt(damage: float) -> void:
+	health = maxf(0.0, health - damage)
+	last_element = Elements.FIRE
+	_since_hit = 0.0
+	_flash = 0.5
+	if is_inside_tree():
+		Fx.number(get_parent(), hit_center() + Vector2(0, -22), damage,
+			Elements.color_of(Elements.FIRE).lightened(0.3))
+	_marks.queue_redraw()
 
 
 ## Stuns for `seconds` (the longest stun wins).
 func stun(seconds: float) -> void:
 	stunned_left = maxf(stunned_left, seconds)
-	queue_redraw()
+	_marks.queue_redraw()
 
 
 func is_stunned() -> bool:
@@ -86,10 +116,10 @@ func _process(delta: float) -> void:
 	_since_hit += delta
 	if stunned_left > 0.0:
 		stunned_left = maxf(0.0, stunned_left - delta)
-		queue_redraw()
+		_marks.queue_redraw()
 	if _since_hit > heal_delay and health < max_health:
 		health = max_health
-		queue_redraw()
+		_marks.queue_redraw()
 	# Springy wobble back to upright.
 	_tilt_speed += -_tilt * 120.0 * delta
 	_tilt_speed *= exp(-6.0 * delta)
@@ -101,11 +131,11 @@ func _process(delta: float) -> void:
 	var c: Color = Elements.color_of(last_element)
 	sprite.modulate = Color.WHITE.lerp(Color(c.r * 2.0, c.g * 2.0, c.b * 2.0), _flash)
 	if _since_hit < heal_delay + 0.1:
-		queue_redraw()
+		_marks.queue_redraw()
 
 
-func _draw() -> void:
+func _draw_marks() -> void:
 	if stunned_left > 0.0:
-		TargetMarks.stun_stars(self, Vector2(0, -27) + sprite.position)
+		TargetMarks.stun_stars(_marks, Vector2(0, -27) + sprite.position)
 	if health < max_health:
-		TargetMarks.health_bar(self, Vector2(0, -31), health / max_health)
+		TargetMarks.health_bar(_marks, Vector2(0, -31), health / max_health)

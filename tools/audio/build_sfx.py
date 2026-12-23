@@ -136,6 +136,114 @@ def fizzle():
     return highpass(noise(sec), 2500) * env(n, 0.01, 0.17, 2) * 0.5
 
 
+def steam():
+    """Water meeting fire."""
+    sec = 0.7
+    n = int(RATE * sec)
+    x = np.arange(n) / n
+    return highpass(lowpass(noise(sec), 7000 - 4500 * x), 1800) * env(n, 0.02, 0.66, 1.8)
+
+
+def ignite():
+    """Something catches fire: a soft whump that opens into a crackle."""
+    sec = 0.45
+    n = int(RATE * sec)
+    x = np.arange(n) / n
+    whump = lowpass(noise(sec), 250 + 1400 * np.sin(np.pi * np.minimum(1, x * 1.6))) * env(n, 0.05, 0.38, 1.6)
+    return whump * 1.6 + thump(75, 45, sec) * 0.4 + crackles(n, 14) * 0.5
+
+
+def crackles(n, count, low=1200):
+    out = np.zeros(n)
+    for _ in range(count):
+        ln = int(rng.integers(20, 90))
+        i = int(rng.integers(0, n - ln))
+        out[i:i + ln] += rng.uniform(-1, 1, ln) * np.linspace(1, 0, ln) ** 3 * rng.uniform(0.2, 1)
+    return highpass(out, low)
+
+
+def splash():
+    sec = 0.45
+    n = int(RATE * sec)
+    s = lowpass(highpass(noise(sec), 700), 5200) * env(n, 0.004, 0.32, 2.4) * 0.8
+    for k in range(6):
+        start = int(RATE * (0.04 + 0.05 * k + rng.uniform(0, 0.02)))
+        ln = int(RATE * 0.05)
+        f = rng.uniform(600, 1300)
+        s[start:start + ln] += sweep(f, f * 1.9, 0.05)[:ln] * env(ln, 0.002, 0.048, 2) * 0.35
+    return s
+
+
+def knock():
+    """Wood against something."""
+    sec = 0.14
+    n = int(RATE * sec)
+    x = t(sec)
+    tone = np.sin(2 * np.pi * 210 * x) + 0.6 * np.sin(2 * np.pi * 487 * x) + 0.3 * np.sin(2 * np.pi * 910 * x)
+    return tone * env(n, 0.001, 0.12, 4) + highpass(noise(sec), 1500) * env(n, 0.0005, 0.02, 2) * 0.6
+
+
+def break_():
+    """A crate coming apart: a crack, then pieces falling."""
+    sec = 0.6
+    n = int(RATE * sec)
+    out = highpass(noise(sec), 500) * env(n, 0.001, 0.09, 2) + thump(150, 60, sec) * 0.8
+    for k in range(6):
+        bit = knock() * rng.uniform(0.25, 0.6)
+        start = int(RATE * (0.03 + 0.07 * k + rng.uniform(0, 0.03)))
+        out[start:start + len(bit)] += bit[: n - start]
+    return out
+
+
+def rustle():
+    """Leaves shaken once."""
+    sec = 0.4
+    n = int(RATE * sec)
+    x = np.arange(n) / n
+    grain = np.repeat(rng.uniform(0.2, 1, n // 180 + 1), 180)[:n]
+    return highpass(lowpass(noise(sec), 6000), 2000) * lowpass(grain, 60) * np.sin(np.pi * np.sqrt(x)) ** 1.4
+
+
+def step(low, high, sec, body):
+    n = int(RATE * sec)
+    return highpass(lowpass(noise(sec), high), low) * env(n, 0.006, sec * 0.9, 2.2) + thump(95, 60, sec) * body
+
+
+def seamless(sig, fade):
+    """Blends the end into the start, so it can repeat forever."""
+    k = int(RATE * fade)
+    w = np.linspace(0, 1, k)
+    head = sig[:k] * np.sqrt(w) + sig[-k:] * np.sqrt(1 - w)
+    return np.concatenate([head, sig[k:-k]])
+
+
+def wind_loop():
+    sec = 6.0
+    n = int(RATE * sec)
+    x = np.arange(n) / RATE
+    cut = 420 + 240 * np.sin(2 * np.pi * x / 2.9) + 120 * np.sin(2 * np.pi * x / 1.3 + 1)
+    return seamless(highpass(lowpass(lowpass(noise(sec), cut), 1400), 90), 0.8)
+
+
+def water_loop():
+    sec = 4.5
+    n = int(RATE * sec)
+    x = np.arange(n) / RATE
+    s = lowpass(highpass(noise(sec), 350), 1500) * (0.45 + 0.35 * np.sin(2 * np.pi * x / 1.5) ** 2)
+    for _ in range(16):
+        ln = int(RATE * 0.07)
+        i = int(rng.integers(0, n - ln))
+        f = rng.uniform(380, 800)
+        s[i:i + ln] += sweep(f, f * 1.6, 0.07)[:ln] * env(ln, 0.004, 0.065, 2) * 0.16
+    return seamless(s, 0.6)
+
+
+def fire_loop():
+    sec = 3.5
+    n = int(RATE * sec)
+    return seamless(lowpass(noise(sec), 260) * 0.9 + crackles(n, 60) * 0.9, 0.4)
+
+
 def build():
     os.makedirs(OUT, exist_ok=True)
     save("whoosh", whoosh(), 0.55)
@@ -145,6 +253,19 @@ def build():
     save("hit_air", hit_air())
     save("boom", boom(), 0.95)
     save("fizzle", fizzle(), 0.4)
+    save("steam", steam(), 0.6)
+    save("ignite", ignite(), 0.75)
+    save("splash", splash(), 0.7)
+    save("knock", knock(), 0.7)
+    save("break", break_(), 0.85)
+    save("rustle", rustle(), 0.5)
+    save("step_grass", step(700, 3200, 0.11, 0.25), 0.7)
+    save("step_stone", step(1300, 5200, 0.07, 0.5), 0.7)
+    save("step_wet", step(500, 2600, 0.15, 0.2), 0.7)
+    # These repeat: set to loop in their .import files.
+    save("wind_loop", wind_loop(), 0.8)
+    save("water_loop", water_loop(), 0.8)
+    save("fire_loop", fire_loop(), 0.8)
     print("sounds written to", os.path.normpath(OUT))
 
 

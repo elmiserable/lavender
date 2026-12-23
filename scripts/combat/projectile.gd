@@ -24,6 +24,12 @@ var lift_time := 0.0
 ## Optional Callable(pos) -> bool, true where a boulder can rest (dry land).
 var can_land: Callable
 
+## How high it flies above the ground; what it can bump into is checked down
+## there, at foot level.
+var height := 12.0
+## A combo finisher: leaves a bigger mark where it lands.
+var strong := false
+
 var traveled := 0.0
 var done := false
 var _trail: Array[Vector2] = []
@@ -46,11 +52,14 @@ static func create(move_name: String, pos: Vector2, dir: Vector2) -> Projectile:
 	p.color = s["color"]
 	p.stun = s.get("stun", 0.0)
 	p.z_index = 5
+	p.material = Look.plain()
 	if move_name in [Elements.EARTH, Elements.EARTH_PEBBLE]:
 		p._rock = Sprite2D.new()
 		p._rock.texture = preload("res://art/rock.png") if move_name == Elements.EARTH \
 			else preload("res://art/rock_small.png")
+		p._rock.material = Look.standing()
 		p.add_child(p._rock)
+		p.height = 8.0
 	return p
 
 
@@ -60,8 +69,64 @@ func set_rock_texture(tex: Texture2D) -> void:
 		_rock.texture = tex
 
 
+func _ready() -> void:
+	if element == Elements.FIRE:
+		Glow.carry(self, Color(1.0, 0.5, 0.18), 60.0, 1.1, 0.25)
+	elif element == Elements.WATER:
+		Glow.carry(self, Color(0.45, 0.75, 1.0), 40.0, 0.45, 0.0)
+
+
 func _physics_process(delta: float) -> void:
+	if not done and _t >= lift_time and _bump(position, position + velocity * delta):
+		return
+	if not done and _t >= lift_time:
+		_leave_trail(delta)
 	step(delta, get_tree().get_nodes_in_group("targets"))
+
+
+## Fire drops sparks, water drips, and both leave rings when crossing water.
+func _leave_trail(delta: float) -> void:
+	if _rock == null and randf() < delta * 26.0:
+		var spot := position + Vector2(0, height)
+		Debris.burst(get_tree(), Debris.EMBERS if element == Elements.FIRE else Debris.WATER,
+			spot, 1, height, velocity * 0.15, 0.3)
+
+
+## Trees, walls and crates stop what flies into them. True if this one ended.
+func _bump(from: Vector2, to: Vector2) -> bool:
+	var down := Vector2(0, height)
+	var q := PhysicsRayQueryParameters2D.create(from + down, to + down + velocity.normalized() * 3.0, Layers.SOLID)
+	var player := get_tree().get_first_node_in_group("player") as CollisionObject2D
+	if player:
+		q.exclude = [player.get_rid()]
+	var hit := get_world_2d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var other: Node = hit["collider"]
+	if other.get_parent().is_in_group("targets"):
+		return false  # those are hit by touching their body, see step()
+	if element == Elements.FIRE and other.get_parent() is Campfire and other.get_parent().is_lit():
+		return false  # fire flies through fire, so you can shoot from behind one
+	var dir := velocity.normalized()
+	if other is LooseBody:
+		other.shove(dir * (150.0 if move == Elements.EARTH else 80.0), 40.0)
+		if element == Elements.FIRE:
+			other.ignite()
+		elif element == Elements.WATER:
+			other.soak()
+		if other.hurt(damage, dir) and move == Elements.EARTH:
+			return false  # a boulder smashes right through
+	var thing := other.get_parent()
+	if thing.has_method("rustle"):
+		thing.rustle(dir, 0.6 + damage * 0.12)
+	if element == Elements.FIRE and thing.has_method("ignite"):
+		thing.ignite()
+	elif element == Elements.WATER and thing.has_method("soak"):
+		thing.soak()
+	position = hit["position"] - down - dir * 4.0
+	Fx.impact(get_tree(), damage * 0.6, dir, element)
+	_finish(false)
+	return true
 
 
 ## Moves one step and checks for hits. Separate from _physics_process so
@@ -123,15 +188,25 @@ func _finish(hit_something: bool) -> void:
 		landed.emit(land_at)
 	if is_inside_tree():
 		Fx.burst(get_parent(), position, color, 9.0)
+		var ground := position + Vector2(0, height)
+		if element == Elements.FIRE:
+			Glow.flash(get_parent(), position, Color(1.0, 0.6, 0.3), 80.0, 1.6, 0.35)
+			Sound.play_at("ignite", ground, -5.0)
+		elif element == Elements.WATER:
+			Glow.flash(get_parent(), position, Color(0.5, 0.8, 1.0), 54.0, 0.7, 0.25)
+			Sound.play_at("splash", ground, -6.0)
+		Forces.land(get_tree(), element, ground, strong)
 		if move == Elements.EARTH:
 			get_tree().call_group("camera", "add_trauma", 0.2)
+			Debris.burst(get_tree(), Debris.STONE, ground, 6, 6.0)
+			Haptics.pulse(0.5, 0.14)
 		queue_free()
 
 
 func _draw() -> void:
 	if _rock:
 		# Only a shadow on the ground under the flying rock.
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
+		draw_set_transform(Vector2(0, height), 0.0, Vector2(1.0, 0.45))
 		draw_circle(Vector2.ZERO, 8.0 if move == Elements.EARTH else 4.0, Color(0.12, 0.06, 0.2, 0.3))
 		draw_set_transform(Vector2.ZERO)
 		return
@@ -139,13 +214,21 @@ func _draw() -> void:
 		var k := 1.0 - float(i) / _trail.size()
 		var c := color
 		c.a = 0.5 * k
-		draw_circle(_trail[i] - position, radius * 0.8 * k, c)
-	var core := color.lightened(0.5)
+		Fx.disc(self, _trail[i] - position, radius * 0.8 * k, c)
 	if element == Elements.FIRE:
-		var flick := 1.0 + sin(_t * 40.0) * 0.15
-		draw_circle(Vector2.ZERO, radius * 1.2 * flick, Color(1.0, 0.35, 0.15, 0.9))
-		draw_circle(Vector2.ZERO, radius * 0.8 * flick, color)
-		draw_circle(Vector2.ZERO, radius * 0.4, Color(1.0, 0.95, 0.7))
+		# A ragged ball: tongues of flame licking backward around a hot core.
+		var back := -velocity.normalized()
+		var flick := 1.0 + sin(_t * 40.0) * 0.12
+		for i in 3:
+			var side := back.orthogonal() * (i - 1) * radius * 0.6
+			var lick := radius * (0.7 + 0.5 * absf(sin(_t * 23.0 + i * 2.1)))
+			Fx.disc(self, side + back * lick, radius * 0.55, Color("#e2662f"))
+		Fx.disc(self, Vector2.ZERO, radius * 1.1 * flick, Color("#e2662f"))
+		Fx.disc(self, -back, radius * 0.8 * flick, Color("#f0a850"))
+		Fx.disc(self, -back * 1.5, radius * 0.45, Color("#ffe3a0"))
 	else:
-		draw_circle(Vector2.ZERO, radius, color)
-		draw_circle(Vector2(-1, -1), radius * 0.45, core)
+		# A wobbling blob of water with a rim, a highlight and a dark belly.
+		var wob := sin(_t * 26.0) * 0.8
+		Fx.disc(self, Vector2.ZERO, radius + 0.6, Color("#2c5f99"))
+		Fx.disc(self, Vector2(0, -0.6), radius - 0.4 + wob * 0.3, Color("#62afd2"))
+		Fx.disc(self, Vector2(-1.4, -1.8 + wob * 0.4), radius * 0.4, Color("#c9f0f0"))

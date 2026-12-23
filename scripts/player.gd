@@ -9,6 +9,9 @@ extends CharacterBody2D
 
 signal dashed
 
+## How hard he leans into things he walks against. Heavier ones move slower.
+const PUSH := 620.0
+
 @export var walk_speed := 70.0
 @export var dash_speed := 300.0
 @export var dash_time := 0.15
@@ -39,6 +42,14 @@ var _was_lunging := false
 
 func _ready() -> void:
 	add_to_group("player")
+	add_to_group("grass_pushers")
+	collision_mask = Layers.SOLID | Layers.WATER_EDGE
+	visual.material = Look.standing()
+	visual.texture = Look.texture("player")
+	Look.contact_shadow(self, Vector2(15, 5.4))
+	Look.cast_shadow(self, visual)
+	Look.reflect(self, visual)
+	Look.block_light(self, Vector2(8, 5), Vector2(0, -1))
 
 
 func _physics_process(delta: float) -> void:
@@ -49,9 +60,30 @@ func _physics_process(delta: float) -> void:
 		try_dash(input)
 	tick(delta)
 	velocity = next_velocity(input, delta)
+	var wanted := velocity
 	move_and_slide()
+	_push_things(wanted, delta)
 	# The real speed, so he stands still instead of walking into a wall.
 	visual.animate(delta, get_real_velocity(), input != Vector2.ZERO, facing, is_dashing())
+
+
+## Shoves whatever loose things he walked (or dashed) into.
+func _push_things(wanted: Vector2, delta: float) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var other := hit.get_collider() as LooseBody
+		if other == null:
+			continue
+		var into := -hit.get_normal()
+		var effort := clampf(wanted.normalized().dot(into), 0.0, 1.0)
+		if effort <= 0.0:
+			continue
+		other.sleeping = false
+		if is_dashing() and other.linear_velocity.length() < 60.0:
+			other.shove(into * 130.0, 30.0)
+			Haptics.pulse(0.4, 0.1)
+		else:
+			other.apply_central_impulse(into * PUSH * effort * delta)
 
 
 ## Starts a dash if the cooldown is over. Returns true if it dashed.
@@ -64,6 +96,7 @@ func try_dash(input: Vector2) -> bool:
 	_cooldown_left = dash_cooldown
 	if visual:
 		visual.start_dash()
+	Haptics.pulse(0.2, 0.06)
 	dashed.emit()
 	return true
 
