@@ -21,7 +21,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_seen = Progress.bag.duplicate()
 	Progress.changed.connect(_on_changed)
-	Progress.mission_done.connect(_on_mission_done)
+	Progress.person_found.connect(_on_person_found)
 
 
 ## Shows a big title with a smaller line under it for a few seconds.
@@ -38,8 +38,8 @@ func _on_changed() -> void:
 	_seen = Progress.bag.duplicate()
 
 
-func _on_mission_done(_region: String) -> void:
-	announce("Mission done", "Bring it home: use the map post where you arrived")
+func _on_person_found(_region: String) -> void:
+	announce("You freed someone", "They will wait for you in your base")
 	Sound.play("boom", -6.0)
 	Haptics.pulse(0.5, 0.2)
 
@@ -47,18 +47,20 @@ func _on_mission_done(_region: String) -> void:
 ## One line that says what to do next.
 static func goal_text() -> String:
 	if Progress.region != Regions.BASE:
-		var m := Regions.mission_of(Progress.region)
-		if m.is_empty():
+		if not Regions.has_person(Progress.region):
 			return ""
-		if Progress.is_mission_done(Progress.region):
-			return "Mission done. Collect more, or go home."
-		return "%s: %d / %d" % [m["text"], Progress.mission_count(Progress.region), m["count"]]
+		if Progress.has_found(Progress.region):
+			var next := Progress.next_building()
+			if next != "" and Buildings.DATA[next]["person"] == Progress.region and not Progress.can_afford(next):
+				return "Collect %s for the %s" % [Buildings.cost_text(next), str(Buildings.DATA[next]["name"]).to_lower()]
+			return "Collect more, or go home"
+		return "Find the glowing Hush and defeat it"
 	var b := Progress.next_building()
 	if b == "":
 		return "Everything is built"
 	var def: Dictionary = Buildings.DATA[b]
-	var place: String = Regions.get_def(def["mission"])["name"]
-	if not Progress.is_mission_done(def["mission"]):
+	var place: String = Regions.get_def(def["person"])["name"]
+	if not Progress.has_found(def["person"]):
 		return "Next: use the map to go to the %s" % place
 	if not Progress.can_afford(b):
 		return "Next: %s for the %s" % [Buildings.cost_text(b), str(def["name"]).to_lower()]

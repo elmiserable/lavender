@@ -124,10 +124,7 @@ func _arrive() -> void:
 	var tw := create_tween()
 	tw.tween_property(curtain, "modulate:a", 0.0, FADE)
 	tw.tween_callback(curtain.hide)
-	var mission := Regions.mission_of(region)
-	var note: String = "%s: %d" % [mission["text"], mission["count"]] if not mission.is_empty() else ""
-	if Progress.is_mission_done(region):
-		note = "Mission done"
+	var note := "Someone here can be freed" if Regions.has_person(region) and not Progress.has_found(region) else ""
 	goals.announce(Regions.get_def(region)["name"], note)
 
 
@@ -272,6 +269,15 @@ static func test_pond(w: int, h: int) -> Array:
 	return [Vector2(area.position) + Vector2(3.5, 2.5), 2.4]
 
 
+## The lavender dust falls away and the person it had taken over stands there.
+func _on_person_freed(hush: HushEnemy, look: int) -> void:
+	var p := Townsperson.create(look)
+	p.position = hush.position
+	entities.add_child.call_deferred(p)
+	Glow.flash(entities, hush.position + Vector2(0, -12), HushEnemy.INNER_LIGHT, 90.0, 1.4, 0.9)
+	Progress.find_person()
+
+
 func add_child_for_plan(p: Dictionary) -> void:
 	match p["kind"]:
 		"dummy":
@@ -288,7 +294,14 @@ func add_child_for_plan(p: Dictionary) -> void:
 			var e := HushEnemy.new()
 			e.body = p["body"]
 			e.position = p["pos"]
-			e.defeated.connect(Progress.add_defeat)
+			entities.add_child(e)
+		"person":
+			if Progress.has_found(region):
+				return
+			var e := HushEnemy.new()
+			e.make_special()
+			e.position = p["pos"]
+			e.defeated.connect(_on_person_freed.bind(e, p["look"]))
 			entities.add_child(e)
 		"wind":
 			var z := WindZone.new()

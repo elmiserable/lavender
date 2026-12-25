@@ -6,15 +6,17 @@ and GDScript.
 
 ## What's in it so far
 - **A base that grows**: an empty square with a map table and three building
-  spots. A finished mission plus resources puts up a building, with a path and
-  lamps, and opens the next place on the map.
-- **A world map** at the map table: pick a place, see its mission and what it
-  gives, and go. So far a forest, a lake, hills, and the practice ground
+  spots. A building needs a person you found out in the world plus resources.
+  It comes with a path and lamps, and opens the next place on the map.
+- **A world map** at the map table: pick a place, see who is to be found and what
+  it gives, and go. So far a forest, a lake, hills, and the practice ground
   (the old test map: a cottage, dummies, a campfire, a pond and wind). A post
   where you arrive takes you home.
-- **Missions and resources**: collect wood, defeat Hush. Break piles of logs
-  and stone with any attack and the pieces fly to you. All of the places,
-  missions, buildings and amounts are placeholders.
+- **People and resources**: each place holds one special Hush, with a warm
+  light shining out of it. Defeat it and the person inside is free and waits
+  for you in the base. Break piles of logs and stone with any attack and the
+  pieces fly to you. All of the places, people, buildings and amounts are
+  placeholders, and so is how someone joins you.
 - **Saved by itself** the moment something changes (`user://progress.json`,
   in a browser its own storage). "Start over" on the map wipes it.
 - A loading screen with the game's name over a lavender field full of Hush

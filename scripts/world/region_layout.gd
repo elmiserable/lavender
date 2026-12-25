@@ -63,7 +63,8 @@ static func clear_areas(id: String) -> Array:
 
 
 ## Where every object goes: [{kind, pos}], pos in world pixels. Besides
-## props there are "logs", "stones" and "hush" (with "body", its shape).
+## props there are "logs", "stones" and "hush" (with "body", its shape), and
+## "person" (with "look"): the special Hush.
 ## `reachable` cells are the ones you can walk to from the start.
 static func plan(id: String) -> Array:
 	var def := Regions.get_def(id)
@@ -80,6 +81,10 @@ static func plan(id: String) -> Array:
 	for c: Vector2i in walkable:
 		if Vector2(c).distance_to(def["start"]) > 7.0 and not World._near_water(g, c.x, c.y):
 			spots.append(c)
+	if def.has("person"):
+		var at: Vector2i = def["person"]["at"]
+		out.append({"kind": "person", "pos": _center(at), "look": def["person"]["look"]})
+		_reserve(taken, Rect2i(at - Vector2i(2, 2), Vector2i(5, 5)))
 	for kind in ["logs", "stones", "hush"]:
 		for i in def.get(kind, 0):
 			var c := _far_spot(spots, taken, rng)

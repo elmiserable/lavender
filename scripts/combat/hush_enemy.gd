@@ -19,6 +19,8 @@ const FRAMES := 8
 ## How tall each body stands, for the marks above its head.
 const HEIGHTS := [22.0, 28.0, 18.0]
 const DUST := Color(0.6, 0.49, 0.83)
+## The light of the person inside a special Hush.
+const INNER_LIGHT := Color(1.0, 0.86, 0.55)
 
 ## Which shape it has (0 hunched, 1 standing, 2 crawling).
 @export_range(0, 2) var body := 0
@@ -27,6 +29,9 @@ const DUST := Color(0.6, 0.49, 0.83)
 ## How far from its starting spot it wanders, in world pixels.
 @export var roam_radius := 44.0
 
+## A special Hush: a set person who can be freed. PLACEHOLDER look: a bit
+## bigger, tougher, and with a warm light shining out of it.
+var special := false
 var health := 12.0
 var hit_radius := 8.0
 var stunned_left := 0.0
@@ -90,6 +95,23 @@ func _init() -> void:
 	shape.shape = circle
 	shape.position = Vector2(0, -3)
 	add_child(shape)
+
+
+## Makes this the special Hush of a place. Call it before adding it.
+func make_special() -> void:
+	special = true
+	body = 1
+	max_health = 30.0
+	roam_radius = 20.0
+	var halo := Sprite2D.new()
+	halo.name = "Halo"
+	halo.texture = Glow.FALLOFF
+	halo.material = Look.glowing()
+	halo.modulate = Color(INNER_LIGHT, 0.55)
+	halo.scale = Vector2(0.5, 0.5)
+	halo.position = Vector2(0, -14)
+	add_child(halo)
+	move_child(halo, 0)
 
 
 func _ready() -> void:
@@ -265,7 +287,7 @@ func _process(delta: float) -> void:
 	# Squash flat and wide, then bounce back past normal before settling.
 	if health > 0.0:  # once it falls apart, its own tween takes over
 		var wobble := squash * cos((1.0 - squash) * PI * 2.5)
-		sprite.scale = Vector2(1.0 + 0.35 * wobble, 1.0 - 0.3 * wobble)
+		sprite.scale = Vector2(1.0 + 0.35 * wobble, 1.0 - 0.3 * wobble) * (1.25 if special else 1.0)
 		sprite.rotation = _recoil * 0.35 * squash
 	var c := _flash_color
 	sprite.modulate = Color.WHITE.lerp(Color(c.r * 4.0, c.g * 4.0, c.b * 4.0), _flash)
@@ -283,7 +305,7 @@ func _show_new_frame() -> void:
 func _draw_marks() -> void:
 	if health <= 0.0:
 		return
-	var top: float = -HEIGHTS[body] - 5.0
+	var top: float = -HEIGHTS[body] * (1.25 if special else 1.0) - 5.0
 	if is_stunned():
 		TargetMarks.stun_stars(_marks, Vector2(0, top + 2.0))
 	if health < max_health:
