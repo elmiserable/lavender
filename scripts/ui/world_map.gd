@@ -258,5 +258,5 @@ static func details(id: String) -> PackedStringArray:
 	if def.get("resource", "") != "":
 		out.append("Mostly gives: %s" % def["resource"])
 	if Regions.has_person(id):
-		out.append("You found the person here" if Progress.has_found(id) else "Someone to find: a glowing Hush")
+		out.append("You found the person here" if Progress.has_found(id) else "Someone to free: clear the Hush around the glowing one")
 	return out

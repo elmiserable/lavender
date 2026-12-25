@@ -29,8 +29,9 @@ const INNER_LIGHT := Color(1.0, 0.86, 0.55)
 ## How far from its starting spot it wanders, in world pixels.
 @export var roam_radius := 44.0
 
-## A special Hush: a set person who can be freed. PLACEHOLDER look: a bit
-## bigger, tougher, and with a warm light shining out of it.
+## A special Hush: a set person who is freed once the Hush around it (the
+## "guards" group) are gone. Attacks pass it by. PLACEHOLDER look: a bit
+## bigger, and with a warm light shining out of it.
 var special := false
 var health := 12.0
 var hit_radius := 8.0
@@ -101,8 +102,7 @@ func _init() -> void:
 func make_special() -> void:
 	special = true
 	body = 1
-	max_health = 30.0
-	roam_radius = 20.0
+	roam_radius = 6.0
 	var halo := Sprite2D.new()
 	halo.name = "Halo"
 	halo.texture = Glow.FALLOFF
@@ -115,7 +115,7 @@ func make_special() -> void:
 
 
 func _ready() -> void:
-	add_to_group("targets")
+	add_to_group("special_hush" if special else "targets")
 	add_to_group("grass_pushers")
 	health = max_health
 	home = global_position
@@ -216,8 +216,15 @@ func is_stunned() -> bool:
 	return stunned_left > 0.0
 
 
+## The lavender lets go of the person inside a special Hush.
+func release() -> void:
+	health = 0.0
+	_fall_apart()
+
+
 func _fall_apart() -> void:
-	remove_from_group("targets")
+	for group in ["targets", "guards", "special_hush"]:
+		remove_from_group(group)
 	remove_from_group("grass_pushers")
 	afflictions.put_out()
 	afflictions.set_physics_process(false)

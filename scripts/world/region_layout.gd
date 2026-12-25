@@ -5,6 +5,8 @@ extends RefCounted
 ## check it.
 
 const World := preload("res://scripts/world.gd")
+## How far the Hush around a special one stand from it, in world pixels.
+const GUARD_RING := 38.0
 
 
 ## Which tile goes where: grid[y][x]. In the base, paving appears with each
@@ -64,7 +66,7 @@ static func clear_areas(id: String) -> Array:
 
 ## Where every object goes: [{kind, pos}], pos in world pixels. Besides
 ## props there are "logs", "stones" and "hush" (with "body", its shape), and
-## "person" (with "look"): the special Hush.
+## "person" (with "look"): the special Hush, with a ring of "guard" Hush.
 ## `reachable` cells are the ones you can walk to from the start.
 static func plan(id: String) -> Array:
 	var def := Regions.get_def(id)
@@ -84,7 +86,11 @@ static func plan(id: String) -> Array:
 	if def.has("person"):
 		var at: Vector2i = def["person"]["at"]
 		out.append({"kind": "person", "pos": _center(at), "look": def["person"]["look"]})
-		_reserve(taken, Rect2i(at - Vector2i(2, 2), Vector2i(5, 5)))
+		var guards: int = def["person"]["guards"]
+		for i in guards:
+			var around := Vector2.from_angle(TAU * i / guards + 0.5) * GUARD_RING
+			out.append({"kind": "hush", "guard": true, "pos": _center(at) + around, "body": i % HushEnemy.BODIES})
+		_reserve(taken, Rect2i(at - Vector2i(3, 3), Vector2i(7, 7)))
 	for kind in ["logs", "stones", "hush"]:
 		for i in def.get(kind, 0):
 			var c := _far_spot(spots, taken, rng)
