@@ -26,6 +26,8 @@ PICTURES = {
     "house": (0, 0, 0.25, 1.5), "dummy": (0, 0, 1.0, 0.8),
     "house_wood": (0, 0, 0.25, 1.5), "house_stone": (0, 0, 0.25, 1.5), "house_big": (0, 0, 0.25, 1.5),
     "logs": (0, 0, 0.9, 1.0), "stones": (0, 0, 1.0, 0.8), "map_table": (0, 0, 0.3, 1.0),
+    "dead_tree": (40, 58, 0.8, 0.8), "rock_face": (42, 36, 1.0, 1.0), "clay_bank": (40, 24, 1.0, 0.8),
+    "ore_vein": (38, 32, 1.0, 0.6), "clay_lumps": (0, 0, 1.0, 0.8), "ore_lumps": (0, 0, 1.0, 0.6),
     "hush": (28, 32, 1.1, 1.2), "player": (48, 48, 1.0, 0.8), "people": (48, 48, 1.0, 0.8),
     # The ground is flat, so only its drawn bumps count.
     "grass": (16, 16, 0.0, 0.8), "path": (16, 16, 0.0, 1.8), "soil": (16, 16, 0.0, 1.2), "earth": (16, 16, 0.0, 1.0),

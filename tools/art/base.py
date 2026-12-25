@@ -1,12 +1,13 @@
 """Pictures for the base and the trips: the map table, the map post, empty
-building plots, the buildings, piles of logs and stone, and the world map."""
+building plots, the buildings, piles of logs and stone, everything
+else you gather, and the world map."""
 
 import math
 import os
 
 import numpy as np
 
-from pixel import PAL, canvas, outline, paste, save, value_noise, _hash
+from pixel import PAL, canvas, from_ascii, outline, paste, save, value_noise, _hash
 
 
 def rect(img, x0, y0, x1, y1, c):
@@ -200,6 +201,177 @@ def stone_icon():
     return outline(img)
 
 
+# --- What you gather -----------------------------------------------------
+# The big sources have three looks side by side: untouched, hit, nearly done.
+
+def frames(draw, w, h):
+    img = canvas(w * 3, h)
+    for i in range(3):
+        img[:, i * w:(i + 1) * w] = outline(draw(i))
+    return img
+
+
+def limb(img, x0, y0, x1, y1, thick, thin):
+    """A bare branch from (x0, y0) to its tip, lit from the left."""
+    n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+    for i in range(n + 1):
+        t = i / n
+        cx, cy, r = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, thick + (thin - thick) * t
+        for dy in range(-3, 4):
+            for dx in range(-3, 4):
+                if math.hypot(dx, dy) <= r:
+                    x, y = int(cx + dx), int(cy + dy)
+                    if 1 <= x < img.shape[1] - 1 and 1 <= y < img.shape[0] - 1:
+                        img[y, x] = PAL["c1" if dx < -r * 0.3 else "c0" if dx < r * 0.4 else "k1"]
+
+
+def dead_tree(stage):
+    """Grey and bare; loses branches and cracks near the foot."""
+    img = canvas(40, 58)
+    limb(img, 20, 53, 19, 22, 3.4, 2.2)
+    limb(img, 17, 54, 13, 55, 1.5, 0.5)
+    limb(img, 23, 54, 27, 55, 1.5, 0.5)
+    limb(img, 19, 24, 24, 5, 2.0, 0.5)
+    limb(img, 19, 34, 7, 20, 1.8, 0.6)
+    if stage < 2:
+        limb(img, 20, 28, 33, 14, 1.8, 0.5)
+        limb(img, 29, 18, 35, 19, 1.0, 0.4)
+    if stage < 1:
+        limb(img, 11, 25, 5, 27, 1.0, 0.4)
+        limb(img, 21, 14, 14, 7, 1.0, 0.4)
+    img[36:39, 19:21] = PAL["k0"]                       # a knothole
+    for i in range(stage * 3):                          # the break
+        img[46 - i % 2, 17 + i] = PAL["k5"]
+        img[47 - i % 2, 17 + i] = PAL["k0"]
+    return img
+
+
+def boulderish(img, lumps, ramp, seed):
+    h, w = img.shape[:2]
+    for cx, cy, rx, ry in lumps:
+        for y in range(1, h - 1):
+            for x in range(1, w - 1):
+                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                if abs(dx) ** 2.6 + abs(dy) ** 2.6 < 1:
+                    lit = 0.5 - dx * 0.25 - dy * 0.42 + (_hash(x // 3, y // 2, seed) - 0.5) * 0.35
+                    img[y, x] = PAL[ramp[int(max(0, min(0.99, lit)) * len(ramp))]]
+
+
+def crack(img, points, dark, light=None):
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1):
+            x, y = round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)
+            if img[y, x, 3]:
+                img[y, x] = PAL[dark]
+                if light and img[y, x - 1, 3]:
+                    img[y, x - 1] = PAL[light]
+
+
+ROCK_LUMPS = ((21, 19, 18, 15), (10, 25, 9, 9), (33, 25, 8, 9))
+
+
+def rock_face(stage):
+    img = canvas(42, 36)
+    boulderish(img, ROCK_LUMPS, ("s1", "s2", "s3", "s4", "s5"), 5)
+    crack(img, [(22, 5), (19, 12), (23, 18), (20, 26)], "s0", "s5")
+    if stage > 0:
+        crack(img, [(23, 18), (31, 15), (36, 21)], "s0", "s5")
+        crack(img, [(19, 12), (10, 15), (8, 23)], "s0", "s5")
+    if stage > 1:
+        crack(img, [(20, 26), (12, 30)], "s0", "s5")
+        crack(img, [(22, 21), (28, 27), (27, 33)], "s0", "s5")
+        crack(img, [(21, 26), (21, 33)], "ink", "s0")
+        crack(img, [(20, 12), (28, 8)], "ink", "s0")
+    return img
+
+
+CLAY = ("red0", "clay0", "clay1", "clay2", "clay3")
+
+
+def clay_bank(stage):
+    """A low reddish bank; water darkens it and makes it slump."""
+    img = canvas(40, 24)
+    top = 11 + stage * 2
+    boulderish(img, ((20, 24 - top / 1.9, 18, 12 - stage * 1.5), (9, 17, 8, 6), (31, 17, 8, 6)), CLAY, 8)
+    for y in range(24):                                 # layers in the clay
+        for x in range(40):
+            if img[y, x, 3] and (y + int(math.sin(x * 0.4) * 1.5)) % 5 == 0:
+                img[y, x] = PAL["clay0"]
+    for i in range(stage * 3):                          # wet streaks running down
+        x = 8 + (i * 9) % 26
+        for y in range(9 + i % 3, 21):
+            if img[y, x, 3]:
+                img[y, x] = PAL["red0"]
+                img[y, x + 1] = PAL["w4" if y % 4 == 0 else "clay3"]
+    return img
+
+
+def ore_vein(stage):
+    """Dark rock with metal in it, glowing hotter with every hit of fire."""
+    img = canvas(38, 32)
+    boulderish(img, ((19, 18, 16, 13), (9, 23, 8, 8), (30, 23, 7, 8)), ("s0", "s1", "s1", "s2", "s3"), 11)
+    hot = (("teal2", "teal3"), ("red", "glow0"), ("glow0", "glow"))[stage]
+    for line in ([(10, 12), (15, 17), (22, 14), (28, 19)], [(8, 24), (15, 23), (20, 27)],
+                 [(23, 8), (25, 13)], [(25, 25), (32, 23)]):
+        crack(img, line, hot[0])
+        crack(img, [(x, y - 1) for x, y in line], hot[1])
+    return img
+
+
+def lumps(ramp, seed, shine=None):
+    """A small pile you can push, like the logs and stones."""
+    img = canvas(24, 17)
+    for i, lump in enumerate(((6.5, 11.5, 5.5, 4.5), (17, 12, 6, 4.5), (12, 7, 6, 4.8))):
+        boulderish(img, (lump,), ramp, seed + i)
+        if shine:
+            x, y = int(lump[0]), int(lump[1])
+            crack(img, [(x - 3, y + 1), (x, y - 1), (x + 3, y)], shine[0])
+            crack(img, [(x - 2, y - 1), (x + 1, y - 2)], shine[1])
+    return outline(img)
+
+
+def lump_icon(ramp, seed, shine=None):
+    img = canvas(12, 10)
+    boulderish(img, ((6, 5.4, 4.9, 3.8),), ramp, seed)
+    if shine:
+        img[3, 4:7] = PAL[shine]
+    return outline(img)
+
+
+def metal_icon():
+    """A small bar."""
+    img = canvas(12, 10)
+    rect(img, 2, 5, 11, 8, "teal2")
+    for i, y in enumerate((2, 3, 4)):
+        img[y, 3 - i // 2:10 + i // 2] = PAL["teal3"]
+    img[2, 4:8] = PAL["wht"]
+    img[7, 2:11] = PAL["teal1"]
+    return outline(img)
+
+
+def element_signs():
+    """The four elements as small signs, in the order earth, water, fire, air."""
+    rows = {
+        "earth": ("...........", "....sss....", "...sttss...", "..sttssss..", ".sttsssssu.", ".stsssssuu.",
+                  ".ssssssuuu.", "..ssuuuuu..", "...........", "...........", "..........."),
+        "water": (".....w.....", ".....w.....", "....wvw....", "....wvw....", "...wvvvw...", "..wvvvvvw..",
+                  "..wvhvvvw..", "..wvhhvvw..", "...wvvvw...", "....www....", "..........."),
+        "fire": ("....f......", "....ff.....", "...fff.f...", "..ffgf.ff..", "..fgggfff..", ".ffgygggf..",
+                 ".fgyyyggff.", ".fgyyyygf..", "..fgyygff..", "...ffff....", "..........."),
+        "air": ("...........", "......aaa..", ".........a.", ".aaaaaaaa..", "...........", ".aaaaaaaaa.",
+                "..........a", ".aaaaa...a.", "......a.a..", "....aa.....", "..........."),
+    }
+    keys = {"s": PAL["d4"], "t": PAL["d5"], "u": PAL["d2"], "w": PAL["w3"], "v": PAL["w4"], "h": PAL["w5"],
+            "f": PAL["red"], "g": PAL["glow0"], "y": PAL["glow"], "a": PAL["wht"]}
+    img = canvas(13 * 4, 13)
+    for i, name in enumerate(("earth", "water", "fire", "air")):
+        cell = canvas(13, 13)
+        paste(cell, from_ascii(rows[name], keys), 1, 1)
+        img[:, i * 13:(i + 1) * 13] = outline(cell)
+    return img
+
+
 # Where the places are on the world map, in its own pixels. Keep in step
 # with "pin" in scripts/base/regions.gd.
 SPOTS = {"base": (88, 66), "forest": (34, 42), "lake": (128, 86), "hills": (138, 30), "practice": (42, 90)}
@@ -285,6 +457,11 @@ def build(out_dir):
         "house_big": building(96, 76, 44, "plaster", brick, floors=2, seed=3),
         "logs": logs(), "stones": stones(), "wood_icon": wood_icon(), "stone_icon": stone_icon(),
         "world_map": world_map(),
+        "dead_tree": frames(dead_tree, 40, 58), "rock_face": frames(rock_face, 42, 36),
+        "clay_bank": frames(clay_bank, 40, 24), "ore_vein": frames(ore_vein, 38, 32),
+        "clay_lumps": lumps(CLAY, 30), "ore_lumps": lumps(("s0", "s1", "s2", "s3"), 40, ("teal2", "teal3")),
+        "clay_icon": lump_icon(CLAY, 3, "clay3"), "metal_icon": metal_icon(),
+        "element_signs": element_signs(),
     }
     for name, img in pictures.items():
         save(img, os.path.join(out_dir, name + ".png"))
