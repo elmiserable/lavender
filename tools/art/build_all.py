@@ -16,6 +16,7 @@ import character  # noqa: E402
 import combat  # noqa: E402
 import hush  # noqa: E402
 import normals  # noqa: E402
+import people  # noqa: E402
 import props  # noqa: E402
 import tiles  # noqa: E402
 import title  # noqa: E402
@@ -27,6 +28,7 @@ props.build(out)
 character.build(out)
 combat.build(out)
 hush.build(out)
+people.build(out)
 base.build(out)
 title.build(out)
 normals.build(out)  # last: it reads the pictures made above

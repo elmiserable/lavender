@@ -1,5 +1,5 @@
 extends GutTest
-## Checks the base, the world map, missions, building and saving, and walks
+## Checks the base, the world map, the people, building and saving, and walks
 ## the whole loop with a keyboard, a controller and touches.
 
 const World := preload("res://scripts/world.gd")
@@ -107,23 +107,20 @@ func test_what_you_came_for_can_be_reached():
 		for p in RegionLayout.plan(id):
 			var kind: String = p["kind"]
 			counts[kind] = counts.get(kind, 0) + 1
-			if kind in ["logs", "stones", "hush"]:
+			if kind in ["logs", "stones", "hush", "person"]:
 				assert_true(walkable.has(Vector2i((p["pos"] / World.TILE_SIZE).floor())), "%s in %s" % [kind, id])
+		assert_eq(counts.get("person", 0), 1, "one person in %s" % id)
 		for kind in ["logs", "stones", "hush"]:
 			assert_eq(counts.get(kind, 0), Regions.get_def(id)[kind], "%s in %s" % [kind, id])
 
 
-## No dead ends: following the goals, each place gives enough for its mission,
-## and coming back to it gives what the building costs.
-func test_missions_and_costs_can_be_met():
+## No dead ends: following the goals, each place gives what its building costs.
+func test_costs_can_be_met():
 	for b in Buildings.ORDER:
-		var id: String = Buildings.DATA[b]["mission"]
+		var id: String = Buildings.DATA[b]["person"]
 		assert_true(Progress.is_open(id), "%s is open by the time you need it" % id)
 		var def := Regions.get_def(id)
 		var found := {"wood": def["logs"] * 3, "stone": def["stones"] * 3}
-		var m := Regions.mission_of(id)
-		var available: int = def["hush"] if m["kind"] == "defeat" else found[m["resource"]]
-		assert_true(available >= m["count"], "%s: mission possible" % id)
 		for r in Buildings.DATA[b]["cost"]:
 			assert_true(found[r] >= Buildings.DATA[b]["cost"][r], "%s: enough %s in one trip" % [b, r])
 		Progress.built.append(b)
@@ -131,19 +128,18 @@ func test_missions_and_costs_can_be_met():
 
 # --- progress ---
 
-func test_building_needs_mission_and_resources():
+func test_building_needs_its_person_and_resources():
 	Progress.bag["wood"] = 50
-	assert_false(Progress.build("house_wood"), "mission first")
+	assert_false(Progress.build("house_wood"), "person first")
 	Progress.bag["wood"] = 0
 	Progress.region = "forest"
 	watch_signals(Progress)
-	Progress.add_resource("wood", 8)
-	assert_false(Progress.is_mission_done("forest"))
-	Progress.add_resource("wood", 3)
-	assert_true(Progress.is_mission_done("forest"))
-	assert_signal_emit_count(Progress, "mission_done", 1)
-	Progress.add_resource("wood", 1)
-	assert_signal_emit_count(Progress, "mission_done", 1, "only announced once")
+	Progress.find_person()
+	Progress.find_person()
+	assert_signal_emit_count(Progress, "person_found", 1, "only once")
+	assert_eq(Progress.people, ["forest"] as Array[String])
+	assert_false(Progress.build("house_wood"), "resources too")
+	Progress.add_resource("wood", 12)
 	assert_false(Progress.is_open("lake"))
 	assert_true(Progress.build("house_wood"))
 	assert_eq(Progress.bag["wood"], 3)
@@ -154,6 +150,7 @@ func test_building_needs_mission_and_resources():
 func test_saving_and_loading():
 	Progress.save_file = SAVE
 	Progress.region = "forest"
+	Progress.find_person()
 	Progress.add_resource("wood", 12)
 	Progress.build("house_wood")
 	await wait_process_frames(2)
@@ -163,11 +160,22 @@ func test_saving_and_loading():
 	Progress.load_game()
 	assert_eq(Progress.bag, {"wood": 3, "stone": 0})
 	assert_eq(Progress.built, ["house_wood"] as Array[String])
-	assert_true(Progress.is_mission_done("forest"))
+	assert_true(Progress.has_found("forest"))
+
+
+## Progress from before there were people isn't lost.
+func test_an_old_save_keeps_finished_missions():
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	f.store_string('{"version": 1, "bag": {"wood": 2, "stone": 4}, "missions": {"forest": 9, "lake": 3}, "built": ["house_wood"]}')
+	f.close()
+	Progress.save_file = SAVE
+	Progress.load_game()
+	assert_eq(Progress.people, ["forest"] as Array[String])
+	assert_eq(Progress.built, ["house_wood"] as Array[String])
 
 
 func test_a_broken_save_does_no_harm():
-	for text in ["{oops", "[]", '{"bag": 3, "missions": {"moon": 4, "lake": 999}, "built": ["castle", "house_wood"]}']:
+	for text in ["{oops", "[]", '{"bag": 3, "people": ["moon", 4, "lake", "lake"], "built": ["castle", "house_wood"]}']:
 		var f := FileAccess.open(SAVE, FileAccess.WRITE)
 		f.store_string(text)
 		f.close()
@@ -176,7 +184,7 @@ func test_a_broken_save_does_no_harm():
 		Progress.save_file = ""
 	assert_eq(Progress.bag, {"wood": 0, "stone": 0})
 	assert_eq(Progress.built, ["house_wood"] as Array[String], "unknown buildings are left out")
-	assert_eq(Progress.mission_count("lake"), 5)
+	assert_eq(Progress.people, ["lake"] as Array[String])
 
 
 # --- in the game ---
@@ -187,9 +195,9 @@ func test_the_base_starts_empty_and_a_house_goes_up():
 	assert_eq(base.plots.size(), 3)
 	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, 12)
 	await wait_physics_frames(2)
-	assert_string_contains(player.in_reach.prompt(), "first finish the mission in the Forest")
+	assert_string_contains(player.in_reach.prompt(), "first find the person in the Forest")
 	assert_false(player.in_reach.can_use())
-	Progress.mission_counts["forest"] = 9
+	Progress.people.append("forest")
 	Progress.bag["wood"] = 9
 	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, -8)
 	await wait_physics_frames(2)
@@ -209,16 +217,44 @@ func test_breaking_logs_gives_wood():
 	logs[0].hurt(99.0)
 	await wait_seconds(1.6)
 	assert_eq(Progress.bag["wood"], 3)
-	assert_eq(Progress.mission_count("forest"), 3)
 
 
-func test_defeated_hush_count():
+func _hush(special: bool) -> Array:
+	return get_tree().get_nodes_in_group("targets").filter(
+		func(t): return t is HushEnemy and t.special == special)
+
+
+func test_defeating_the_special_hush_frees_a_person():
+	await _enter("forest")
+	assert_eq(_hush(false).size(), 4)
+	assert_eq(_hush(true).size(), 1)
+	_hush(false)[0].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	assert_eq(Progress.people.size(), 0, "a normal one frees nobody")
+	var special: HushEnemy = _hush(true)[0]
+	var at := special.position
+	special.take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	await wait_process_frames(2)
+	assert_true(Progress.has_found("forest"))
+	var people := get_tree().get_nodes_in_group("townspeople")
+	assert_eq(people.size(), 1)
+	assert_almost_eq(people[0].position, at, Vector2(8, 8))
+	main.free()
+	await _enter("forest")
+	assert_eq(_hush(true).size(), 0, "they are gone from there")
+
+
+func test_people_wait_in_the_base():
+	await _enter(Regions.BASE)
+	assert_eq(get_tree().get_nodes_in_group("townspeople").size(), 0, "empty at first")
+	main.free()
+	Progress.people.assign(["forest", "lake"])
 	Progress.built.append("house_wood")
-	await _enter("lake")
-	var hush: Array = get_tree().get_nodes_in_group("targets").filter(func(t): return t is HushEnemy)
-	assert_eq(hush.size(), 7)
-	hush[0].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
-	assert_eq(Progress.mission_count("lake"), 1)
+	await _enter(Regions.BASE)
+	var people := get_tree().get_nodes_in_group("townspeople")
+	assert_eq(people.size(), 2)
+	player.global_position = people[0].global_position + Vector2(30, 0)
+	await wait_process_frames(3)
+	assert_eq(people[0]._sector, 2, "turns to look at you")
 
 
 ## Open the table's map and travel, from each device.

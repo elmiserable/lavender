@@ -3,12 +3,13 @@ extends RefCounted
 ## Every place on the world map, in one list: the base and the places you
 ## travel to. To add one, add an entry here and a spot for it on the map
 ## picture (tools/art/base.py). PLACEHOLDERS: the places, their names, their
-## missions and all numbers are stand-ins until Maziar decides them.
+## people and all numbers are stand-ins until Maziar decides them.
 ##
 ##   name, about - what the map says
 ##   pin       - where it is on art/world_map.png
 ##   resource  - what you mostly find there ("" = nothing)
-##   mission   - {kind: "collect" or "defeat", count, resource, text}
+##   person    - someone to find there, as a special Hush: {at: their cell,
+##               look: their row group in art/people.png}
 ##   needs     - the building that opens it ("" = open from the start)
 ##   size, seed, ponds [[centre, radius]], paths [Rect2i], earth [[centre, radius]]
 ##             - the lie of the land, in cells
@@ -35,7 +36,7 @@ const DATA := {
 	"forest": {
 		"name": "Forest", "about": "Thick woods with piles of cut logs.", "pin": Vector2(34, 42),
 		"resource": "wood", "needs": "",
-		"mission": {"kind": "collect", "resource": "wood", "count": 9, "text": "Collect wood"},
+		"person": {"at": Vector2i(36, 23), "look": 0},
 		"size": Vector2i(44, 32), "seed": 23, "start": Vector2i(6, 16),
 		"ponds": [[Vector2(30, 8), 3.2]],
 		"paths": [Rect2i(3, 16, 18, 1), Rect2i(20, 16, 1, 9), Rect2i(20, 24, 14, 1)],
@@ -46,7 +47,7 @@ const DATA := {
 	"lake": {
 		"name": "Lake", "about": "A big lake with stone along the shore.", "pin": Vector2(128, 86),
 		"resource": "stone", "needs": "house_wood",
-		"mission": {"kind": "defeat", "count": 5, "text": "Defeat Hush"},
+		"person": {"at": Vector2i(40, 24), "look": 1},
 		"size": Vector2i(48, 34), "seed": 37, "start": Vector2i(7, 28),
 		"ponds": [[Vector2(25, 16), 8.5], [Vector2(33, 13), 5.0], [Vector2(17, 20), 4.5]],
 		"paths": [Rect2i(4, 28, 14, 1)],
@@ -57,7 +58,7 @@ const DATA := {
 	"hills": {
 		"name": "Hills", "about": "Dry, rocky ground with lots of stone.", "pin": Vector2(138, 30),
 		"resource": "stone", "needs": "house_stone",
-		"mission": {"kind": "defeat", "count": 8, "text": "Defeat Hush"},
+		"person": {"at": Vector2i(24, 7), "look": 2},
 		"size": Vector2i(48, 34), "seed": 53, "start": Vector2i(24, 29),
 		"ponds": [[Vector2(9, 8), 2.4]],
 		"earth": [[Vector2(16, 14), 7.0], [Vector2(32, 11), 6.5], [Vector2(25, 21), 6.0], [Vector2(38, 22), 4.0]],
@@ -77,5 +78,5 @@ static func get_def(id: String) -> Dictionary:
 	return DATA.get(id, DATA[BASE])
 
 
-static func mission_of(id: String) -> Dictionary:
-	return get_def(id).get("mission", {})
+static func has_person(id: String) -> bool:
+	return get_def(id).has("person")

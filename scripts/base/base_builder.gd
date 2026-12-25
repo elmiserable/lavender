@@ -13,6 +13,8 @@ var plots := {}
 func setup(w: World) -> void:
 	world = w
 	for b in Buildings.ORDER:
+		if Progress.has_found(Buildings.DATA[b]["person"]):
+			_add_person(b)
 		if b in Progress.built:
 			_place(b)
 		else:
@@ -22,6 +24,13 @@ func setup(w: World) -> void:
 ## Where a building's door is, in world pixels.
 static func door_of(b: String) -> Vector2:
 	return (Vector2(Buildings.DATA[b]["at"]) + Vector2(0.5, 0.0)) * World.TILE_SIZE
+
+
+## Whoever joined you waits next to the building they bring.
+func _add_person(b: String) -> void:
+	var p := Townsperson.create(Regions.get_def(Buildings.DATA[b]["person"])["person"]["look"])
+	p.position = door_of(b) + Vector2(34, 16)
+	world.entities.add_child(p)
 
 
 func _add_plot(b: String) -> void:
@@ -39,8 +48,8 @@ func _add_plot(b: String) -> void:
 ## What the prompt at an empty spot says.
 static func plot_text(b: String) -> String:
 	var def: Dictionary = Buildings.DATA[b]
-	if not Progress.is_mission_done(def["mission"]):
-		return "%s: first finish the mission in the %s" % [def["name"], Regions.get_def(def["mission"])["name"]]
+	if not Progress.has_found(def["person"]):
+		return "%s: first find the person in the %s" % [def["name"], Regions.get_def(def["person"])["name"]]
 	if not Progress.can_afford(b):
 		return "%s: needs %s" % [def["name"], Buildings.cost_text(b)]
 	return "Build %s (%s)" % [str(def["name"]).to_lower(), Buildings.cost_text(b)]

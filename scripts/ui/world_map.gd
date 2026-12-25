@@ -44,7 +44,7 @@ func open() -> void:
 	_sure = false
 	# Start on the place you need next.
 	var b := Progress.next_building()
-	selected = entries.find(Buildings.DATA[b]["mission"]) if b != "" else 0
+	selected = entries.find(Buildings.DATA[b]["person"]) if b != "" else 0
 	Engine.time_scale = 1.0
 	get_tree().paused = true
 	_show_touch_controls(false)
@@ -207,7 +207,7 @@ func _draw_pin(font: Font, id: String, on: bool) -> void:
 	var c := GOLD if id == Regions.BASE else Color(0.79, 0.28, 0.31)
 	if not Progress.is_open(id):
 		c = Color(0.45, 0.43, 0.52)
-	elif Progress.is_mission_done(id):
+	elif Progress.has_found(id):
 		c = Color(0.4, 0.66, 0.32)
 	var r := 9.0 + (1.5 * sin(Time.get_ticks_msec() * 0.006) + 2.0 if on else 0.0)
 	if on:
@@ -217,7 +217,7 @@ func _draw_pin(font: Font, id: String, on: bool) -> void:
 	if not Progress.is_open(id):  # a padlock
 		draw_rect(Rect2(at + Vector2(-4, -1), Vector2(8, 6)), CREAM)
 		draw_arc(at + Vector2(0, -1), 3.0, PI, TAU, 12, CREAM, 1.5)
-	elif Progress.is_mission_done(id):  # a tick
+	elif Progress.has_found(id):  # a tick
 		draw_polyline(PackedVector2Array([at + Vector2(-4, 0), at + Vector2(-1, 3), at + Vector2(4, -4)]), Color.WHITE, 2.0)
 	var label: String = Regions.get_def(id)["name"]
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
@@ -250,17 +250,13 @@ func _draw_details(font: Font, at: Vector2) -> void:
 static func details(id: String) -> PackedStringArray:
 	if id == START_OVER:
 		return PackedStringArray(["Start over",
-			"Your resources, missions and buildings are gone for good. This can't be undone."])
+			"Your resources, people and buildings are gone for good. This can't be undone."])
 	var def := Regions.get_def(id)
 	var out := PackedStringArray([def["name"], def["about"]])
 	if not Progress.is_open(id):
 		out.append("Opens when you build the %s." % str(Buildings.DATA[def["needs"]]["name"]).to_lower())
 	if def.get("resource", "") != "":
 		out.append("Mostly gives: %s" % def["resource"])
-	var m := Regions.mission_of(id)
-	if not m.is_empty():
-		if Progress.is_mission_done(id):
-			out.append("Mission done")
-		else:
-			out.append("Mission: %s, %d / %d" % [m["text"], Progress.mission_count(id), m["count"]])
+	if Regions.has_person(id):
+		out.append("You found the person here" if Progress.has_found(id) else "Someone to find: a glowing Hush")
 	return out
