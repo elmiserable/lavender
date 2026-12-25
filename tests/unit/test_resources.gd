@@ -246,3 +246,22 @@ func test_the_fires_in_the_hills_come_back():
 	assert_false(fire.is_lit())
 	fire._process(Campfire.RELIGHT_TIME + 0.1)
 	assert_true(fire.is_lit(), "you can never run out of fire")
+
+
+func test_a_boulder_smashes_right_through():
+	for kind in ["stones", "rock_face"]:
+		var thing: Node2D = _source(kind, Vector2(60, 4)) if SOURCES.has(kind) else _pile(kind, Vector2(60, 4))
+		await wait_physics_frames(2)
+		var p := Projectile.create(Elements.EARTH, Vector2(0, -8), Vector2.RIGHT)
+		p.height = 8.0
+		p.damage = 99.0
+		home.add_child(p)
+		var farthest := 0.0
+		for i in 60:
+			await wait_physics_frames(1)
+			if is_instance_valid(p):
+				farthest = maxf(farthest, p.position.x)
+		assert_gt(farthest, 90.0, kind)
+		if is_instance_valid(thing):
+			thing.free()
+		await _dropped()

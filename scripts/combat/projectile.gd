@@ -129,6 +129,8 @@ func _bump(from: Vector2, to: Vector2) -> bool:
 	if hit.is_empty():
 		return false
 	var other: Node = hit["collider"]
+	if other.is_queued_for_deletion():
+		return false  # broken a moment ago
 	if other.get_parent().is_in_group("targets"):
 		return false  # those are hit by touching their body, see step()
 	if element == Elements.FIRE and other.get_parent() is Campfire and other.get_parent().is_lit():
