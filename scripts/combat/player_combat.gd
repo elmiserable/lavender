@@ -37,6 +37,8 @@ const ROCK_OFFSET := Vector2(0, -8)
 const ASSIST_STICK := 15.0
 const ASSIST_TOUCH := 22.0
 const ASSIST_RANGE := 160.0
+## The same for things to gather: only what is close.
+const ASSIST_GATHER := 90.0
 const FIZZLE_COOLDOWN := 0.25
 ## The heavy attack is thrown "toward the enemy", so it gets a stronger
 ## pull toward targets, with every device.
@@ -97,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	if touch_slot != "":
 		slot = touch_slot
 		if GameInput.touch_aim != Vector2.ZERO:
-			aim_dir = _assisted(GameInput.touch_aim, ASSIST_TOUCH)
+			aim_dir = assisted(GameInput.touch_aim, ASSIST_TOUCH)
 	if slot == "" and _buffered_slot != "" and cooldown_left <= 0.0:
 		slot = _buffered_slot
 	if slot != "":
@@ -190,15 +192,20 @@ func compute_aim() -> Vector2:
 			return to.normalized() if to.length() > 2.0 else aim_dir
 		GameInput.AimMode.STICK:
 			var stick := GameInput.stick_aim()
-			return _assisted(stick if stick != Vector2.ZERO else facing, ASSIST_STICK)
+			return assisted(stick if stick != Vector2.ZERO else facing, ASSIST_STICK)
 		GameInput.AimMode.TOUCH:
 			var t := GameInput.touch_aim
-			return _assisted(t if t != Vector2.ZERO else facing, ASSIST_TOUCH)
-	return _assisted(facing, ASSIST_STICK)
+			return assisted(t if t != Vector2.ZERO else facing, ASSIST_TOUCH)
+	return assisted(facing, ASSIST_STICK)
 
 
-func _assisted(dir: Vector2, angle: float) -> Vector2:
-	return Aim.assist(origin(), dir, get_tree().get_nodes_in_group("targets"), angle, ASSIST_RANGE)
+## `dir` bent toward an enemy close to it or, if there is none, toward
+## something the current stance can gather.
+func assisted(dir: Vector2, angle: float) -> Vector2:
+	if Aim.best_target(origin(), dir, get_tree().get_nodes_in_group("targets"), angle, ASSIST_RANGE):
+		return Aim.assist(origin(), dir, get_tree().get_nodes_in_group("targets"), angle, ASSIST_RANGE)
+	var useful := get_tree().get_nodes_in_group("gather").filter(func(g: Node) -> bool: return g.needs() == stance)
+	return Aim.assist(origin(), dir, useful, angle, ASSIST_GATHER)
 
 
 ## The move a slot would use right now ("" if the stance has none yet).

@@ -14,9 +14,15 @@ and GDScript.
   where you arrive takes you home.
 - **People and resources**: each place holds one special Hush, with a warm
   light shining out of it. Clear the Hush around it and the person inside is
-  free and waits for you in the base. Break piles of logs and stone with any attack and the
-  pieces fly to you. All of the places, people, buildings and amounts are
-  placeholders.
+  free and waits for you in the base. The places, people, buildings and
+  amounts are placeholders.
+- **Gathering with the elements**: wood gives in only to air, stone only to
+  earth, clay only to water and metal only to fire. Each lies right beside its
+  element: dead trees and logs in windy clearings, clay in the lake's banks,
+  ore around fires that light themselves again. Small piles give 3, big
+  sources 6. A small sign shows the element when you come close and shakes if
+  you use another. Burnt logs are lost. Everything is back on the next trip.
+  It works with every attack an element has, so there is no extra button.
 - **Saved by itself** the moment something changes (`user://progress.json`,
   in a browser its own storage). "Start over" on the map wipes it.
 - A loading screen with the game's name over a lavender field full of Hush
@@ -124,7 +130,7 @@ and GDScript.
 |---|---|
 | `scenes/` | The game's building blocks (`main.tscn` is the world, `player.tscn` the player) |
 | `scripts/` | The code. `player.gd` = movement and dash, `world.gd` = builds the map and places objects, `camera_rig.gd` = camera, `touch_controls.gd` = phone controls, `game_input.gd` = keyboard/gamepad keys |
-| `scripts/base/` | The base and the trips. `regions.gd` = every place on the map, `buildings.gd` = what can be built and its cost (change numbers here), `progress.gd` = what you have achieved, and saving, `base_builder.gd` = building spots, `interactable.gd` = things you can use, `resource_drop.gd` = pieces that fly to you |
+| `scripts/base/` | The base and the trips. `regions.gd` = every place on the map, `buildings.gd` = what can be built and its cost (change numbers here), `progress.gd` = what you have achieved, and saving, `base_builder.gd` = building spots, `interactable.gd` = things you can use, `resource_source.gd` = dead trees, rock faces, clay banks and ore veins, `need_sign.gd` = the element sign over them, `resource_drop.gd` = pieces that fly to you |
 | `scripts/world/region_layout.gd` | Turns a place's entry in `regions.gd` into land, trees and what you came for |
 | `scripts/ui/world_map.gd`, `goal_panel.gd` | The map screen; resources, goal, prompts and banners |
 | `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area; `hush_enemy.gd` = the simple Hush enemy |

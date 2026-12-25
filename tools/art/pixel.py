@@ -22,6 +22,8 @@ PAL = {
     # earth / soil
     "d0": hexc("#2e1f2a"), "d1": hexc("#4a2f30"), "d2": hexc("#6a4436"),
     "d3": hexc("#8b5d40"), "d4": hexc("#ad7c4e"), "d5": hexc("#cfa064"),
+    # clay
+    "clay0": hexc("#8f4a3a"), "clay1": hexc("#b0644a"), "clay2": hexc("#cd8260"), "clay3": hexc("#e6a880"),
     # stone
     "s0": hexc("#2f2c40"), "s1": hexc("#4d4a62"), "s2": hexc("#6e6c84"),
     "s3": hexc("#9391a6"), "s4": hexc("#bdbccb"), "s5": hexc("#e2e0e8"),

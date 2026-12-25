@@ -51,7 +51,7 @@ static func plot_text(b: String) -> String:
 	if not Progress.has_found(def["person"]):
 		return "%s: first find the person in the %s" % [def["name"], Regions.get_def(def["person"])["name"]]
 	if not Progress.can_afford(b):
-		return "%s: needs %s" % [def["name"], Buildings.cost_text(b)]
+		return "%s: still needs %s" % [def["name"], Buildings.missing_text(b)]
 	return "Build %s (%s)" % [str(def["name"]).to_lower(), Buildings.cost_text(b)]
 
 

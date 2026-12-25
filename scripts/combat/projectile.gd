@@ -77,7 +77,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not done and _t >= lift_time and _bump(position, position + velocity * delta):
+	if not done and _t >= lift_time and (_touch_gatherable() or _bump(position, position + velocity * delta)):
 		return
 	if not done and _t >= lift_time:
 		_leave_trail(delta)
@@ -92,6 +92,32 @@ func _leave_trail(delta: float) -> void:
 			spot, 1, height, velocity * 0.15, 0.3)
 
 
+## Things to gather are hit where you see them, not only at their foot.
+## True if that ended this one.
+func _touch_gatherable() -> bool:
+	for g in get_tree().get_nodes_in_group("gather"):
+		if position.distance_to(g.hit_center()) <= radius + g.hit_radius:
+			var dir := velocity.normalized()
+			if _strike(g, dir) and move == Elements.EARTH:
+				return false  # a boulder smashes right through
+			Fx.impact(get_tree(), damage * 0.6, dir, element)
+			_finish(false)
+			return true
+	return false
+
+
+## Does to a loose thing or a source what this element does. True if it broke.
+func _strike(other: Node2D, dir: Vector2) -> bool:
+	if other is ResourceSource:
+		return other.work(element, damage, dir)
+	other.shove(dir * (150.0 if move == Elements.EARTH else 80.0), 40.0)
+	if element == Elements.FIRE:
+		other.ignite()
+	elif element == Elements.WATER:
+		other.soak()
+	return other.hurt(damage, dir, element)
+
+
 ## Trees, walls and crates stop what flies into them. True if this one ended.
 func _bump(from: Vector2, to: Vector2) -> bool:
 	var down := Vector2(0, height)
@@ -103,20 +129,17 @@ func _bump(from: Vector2, to: Vector2) -> bool:
 	if hit.is_empty():
 		return false
 	var other: Node = hit["collider"]
+	if other.is_queued_for_deletion():
+		return false  # broken a moment ago
 	if other.get_parent().is_in_group("targets"):
 		return false  # those are hit by touching their body, see step()
 	if element == Elements.FIRE and other.get_parent() is Campfire and other.get_parent().is_lit():
 		return false  # fire flies through fire, so you can shoot from behind one
 	var dir := velocity.normalized()
-	if other is LooseBody:
-		other.shove(dir * (150.0 if move == Elements.EARTH else 80.0), 40.0)
-		if element == Elements.FIRE:
-			other.ignite()
-		elif element == Elements.WATER:
-			other.soak()
-		if other.hurt(damage, dir) and move == Elements.EARTH:
-			return false  # a boulder smashes right through
 	var thing := other.get_parent()
+	if other is LooseBody or thing is ResourceSource:
+		if _strike(other if other is LooseBody else thing, dir) and move == Elements.EARTH:
+			return false  # a boulder smashes right through
 	if thing.has_method("rustle"):
 		thing.rustle(dir, 0.6 + damage * 0.12)
 	if element == Elements.FIRE and thing.has_method("ignite"):
