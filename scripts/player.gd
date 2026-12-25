@@ -28,6 +28,10 @@ const WALK_SHARE := 0.5
 const STRIKE_SHARE := 0.35
 
 var facing := Vector2.DOWN
+## The thing in front of him that he can use (null = none), and whether the
+## button press of this frame went to it instead of a dash or a stance.
+var in_reach: Interactable
+var used_something := false
 var _dash_left := 0.0
 var _cooldown_left := 0.0
 ## Attack step ("magical martial arts"): speed, and time left.
@@ -56,7 +60,8 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if Input.is_action_pressed("walk"):
 		input *= WALK_SHARE
-	if Input.is_action_just_pressed("dash"):
+	_use_things()
+	if Input.is_action_just_pressed("dash") and not used_something:
 		try_dash(input)
 	tick(delta)
 	velocity = next_velocity(input, delta)
@@ -65,6 +70,13 @@ func _physics_process(delta: float) -> void:
 	_push_things(wanted, delta)
 	# The real speed, so he stands still instead of walking into a wall.
 	visual.animate(delta, get_real_velocity(), input != Vector2.ZERO, facing, is_dashing())
+
+
+func _use_things() -> void:
+	in_reach = Interactable.nearest(get_tree(), global_position)
+	used_something = in_reach != null and in_reach.can_use() and Input.is_action_just_pressed("interact")
+	if used_something:
+		in_reach.use()
 
 
 ## Shoves whatever loose things he walked (or dashed) into.

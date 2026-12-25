@@ -11,6 +11,8 @@ extends Control
 ##   a column of four small buttons on the right edge - pick a stance
 ##                (earth at the bottom, then water, fire, air)
 ##   DASH - dash
+##   USE - only there while something in front of you can be used (the map
+##         table, a building spot)
 ##   FPS - small, in the top right corner: shows how fast the game runs
 ## They press the same actions as the keyboard/gamepad, so the player code
 ## doesn't care where input comes from. Hidden on computers without a
@@ -22,6 +24,7 @@ const ATTACK_RADIUS := 34.0
 const SMALL_ATTACK_RADIUS := 22.0
 const DASH_RADIUS := 22.0
 const STANCE_RADIUS := 15.0
+const USE_RADIUS := 24.0
 const SPEED_RADIUS := 12.0
 ## Drags shorter than this count as a tap.
 const AIM_DEADZONE := 10.0
@@ -33,6 +36,7 @@ var _stick_center := Vector2.ZERO
 var _stick_offset := Vector2.ZERO
 var _dash_finger := -1
 var _speed_finger := -1
+var _use_finger := -1
 ## The finger on an attack button, which button, and how far it dragged.
 var _attack_finger := -1
 var _attack_slot := ""
@@ -74,6 +78,28 @@ func dash_center() -> Vector2:
 	return Vector2(size.x - 190.0, size.y - 36.0)
 
 
+func use_center() -> Vector2:
+	return Vector2(size.x - 134.0, size.y - 112.0)
+
+
+## True while there is something to use, so the USE button shows.
+func can_use() -> bool:
+	var player := get_tree().get_first_node_in_group("player")
+	return player != null and is_instance_valid(player.get("in_reach")) \
+		and player.in_reach.can_use()
+
+
+## Lets go of everything, for when a menu covers the buttons: the fingers
+## would lift without this overlay hearing about it.
+func release_all() -> void:
+	for finger in [_stick_finger, _speed_finger, _dash_finger, _use_finger]:
+		if finger != -1:
+			touch_up(finger)
+	_attack_finger = -1
+	_attack_offset = Vector2.ZERO
+	GameInput.touch_aim = Vector2.ZERO
+
+
 ## Centre of the button for the speed readout.
 func speed_center() -> Vector2:
 	return Vector2(size.x - 20.0, 20.0)
@@ -105,6 +131,11 @@ func touch_down(index: int, pos: Vector2) -> void:
 	if pos.distance_to(speed_center()) < SPEED_RADIUS * 1.5:
 		_speed_finger = index
 		Input.action_press("speed_readout")
+		return
+	if can_use() and pos.distance_to(use_center()) < USE_RADIUS * 1.25:
+		_use_finger = index
+		Input.action_press("interact")
+		queue_redraw()
 		return
 	for i in Elements.ORDER.size():
 		if pos.distance_to(stance_center(i)) < STANCE_RADIUS * 1.25:
@@ -151,6 +182,9 @@ func touch_up(index: int) -> void:
 	elif index == _speed_finger:
 		_speed_finger = -1
 		Input.action_release("speed_readout")
+	elif index == _use_finger:
+		_use_finger = -1
+		Input.action_release("interact")
 	elif index == _dash_finger:
 		_dash_finger = -1
 		Input.action_release("dash")
@@ -232,6 +266,12 @@ func _draw() -> void:
 			draw_circle(sc + Vector2(STANCE_RADIUS - 3, -STANCE_RADIUS + 3), 3.0, Color(1, 1, 0.7))
 		draw_string(font, sc + Vector2(-20, 3), Elements.NAMES[e].to_upper(),
 			HORIZONTAL_ALIGNMENT_CENTER, 40, 8, Color.WHITE)
+
+	if can_use():
+		var uc := use_center()
+		draw_circle(uc, USE_RADIUS, Color(1.0, 0.89, 0.63, 0.85 if _use_finger != -1 else 0.6))
+		draw_arc(uc, USE_RADIUS, 0, TAU, 32, Color.WHITE, 2.0)
+		draw_string(font, uc + Vector2(-24, 5), "USE", HORIZONTAL_ALIGNMENT_CENTER, 48, 13, Color(0.13, 0.09, 0.18))
 
 	draw_circle(speed_center(), SPEED_RADIUS, Color(0, 0, 0, 0.25))
 	draw_string(font, speed_center() + Vector2(-15, 3), "FPS",

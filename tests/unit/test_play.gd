@@ -10,6 +10,7 @@ var player: Player
 
 func before_each():
 	main = load("res://scenes/main.tscn").instantiate()
+	main.region = Regions.PRACTICE
 	add_child(main)
 	player = main.player
 	for g in ["targets", "loose"]:

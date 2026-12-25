@@ -591,6 +591,7 @@ func test_test_area_has_every_source():
 
 func test_wind_patch_is_away_from_water_so_air_works_there():
 	var main = autofree(load("res://scenes/main.tscn").instantiate())
+	main.region = Regions.PRACTICE
 	add_child(main)
 	var wind: WindZone = get_tree().get_first_node_in_group("wind_zones")
 	assert_not_null(wind)
@@ -602,6 +603,7 @@ func test_wind_patch_is_away_from_water_so_air_works_there():
 
 func test_world_finds_the_pond():
 	var main = autofree(load("res://scenes/main.tscn").instantiate())
+	main.region = Regions.PRACTICE
 	add_child(main)
 	var pond: Vector2 = World.test_pond(48, 32)[0]
 	var beside := (pond + Vector2(3.5, 0)) * World.TILE_SIZE

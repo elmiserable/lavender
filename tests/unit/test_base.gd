@@ -1,0 +1,321 @@
+extends GutTest
+## Checks the base, the world map, missions, building and saving, and walks
+## the whole loop with a keyboard, a controller and touches.
+
+const World := preload("res://scripts/world.gd")
+const SAVE := "user://test_progress.json"
+
+var main: Node2D
+var player: Player
+
+
+func before_each():
+	Progress.save_file = ""
+	Progress.start_over()
+	Progress.region = Regions.BASE
+	main = null
+
+
+func after_each():
+	for key in [KEY_E, KEY_D, KEY_ESCAPE]:
+		_key(key, false)
+	for b in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_DPAD_RIGHT]:
+		_button(b, false)
+	Input.flush_buffered_events()
+	get_tree().paused = false
+	if is_instance_valid(main):
+		main.free()
+	Progress.save_file = ""
+	Progress.start_over()
+	Progress.region = Regions.BASE
+	GameInput.aim_mode = GameInput.AimMode.MOUSE
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(SAVE)
+
+
+func _enter(region: String) -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	main.region = region
+	add_child(main)
+	player = main.player
+	await wait_physics_frames(2)
+
+
+func _key(key: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = key
+	e.keycode = key
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _button(button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _tap_key(key: Key) -> void:
+	_key(key, true)
+	await wait_process_frames(4)
+	_key(key, false)
+	await wait_process_frames(4)
+
+
+func _tap_button(button: JoyButton) -> void:
+	_button(button, true)
+	await wait_process_frames(4)
+	_button(button, false)
+	await wait_process_frames(4)
+
+
+func _tap_at(pos: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = 5
+		e.position = pos
+		e.pressed = down
+		get_viewport().push_input(e, true)
+		await wait_process_frames(4)
+
+
+# --- the places ---
+
+func test_every_place_can_be_built_and_is_repeatable():
+	for id in Regions.ORDER:
+		if id == Regions.PRACTICE:
+			continue
+		var g := RegionLayout.make_grid(id)
+		var start: Vector2i = Regions.get_def(id)["start"]
+		assert_ne(g[start.y][start.x], World.Tile.WATER, "%s: you arrive on land" % id)
+		for x in g[0].size():
+			assert_eq(g[0][x], World.Tile.WATER)
+			assert_eq(g[-1][x], World.Tile.WATER)
+		var a := RegionLayout.plan(id)
+		assert_eq(a, RegionLayout.plan(id), "%s: always the same" % id)
+		assert_gt(a.size(), 60, "%s is dressed" % id)
+
+
+func test_what_you_came_for_can_be_reached():
+	for id in ["forest", "lake", "hills"]:
+		var g := RegionLayout.make_grid(id)
+		var walkable := {}
+		for c in RegionLayout.reachable(g, Regions.get_def(id)["start"]):
+			walkable[c] = true
+		var counts := {}
+		for p in RegionLayout.plan(id):
+			var kind: String = p["kind"]
+			counts[kind] = counts.get(kind, 0) + 1
+			if kind in ["logs", "stones", "hush"]:
+				assert_true(walkable.has(Vector2i((p["pos"] / World.TILE_SIZE).floor())), "%s in %s" % [kind, id])
+		for kind in ["logs", "stones", "hush"]:
+			assert_eq(counts.get(kind, 0), Regions.get_def(id)[kind], "%s in %s" % [kind, id])
+
+
+## No dead ends: following the goals, each place gives enough for its mission,
+## and coming back to it gives what the building costs.
+func test_missions_and_costs_can_be_met():
+	for b in Buildings.ORDER:
+		var id: String = Buildings.DATA[b]["mission"]
+		assert_true(Progress.is_open(id), "%s is open by the time you need it" % id)
+		var def := Regions.get_def(id)
+		var found := {"wood": def["logs"] * 3, "stone": def["stones"] * 3}
+		var m := Regions.mission_of(id)
+		var available: int = def["hush"] if m["kind"] == "defeat" else found[m["resource"]]
+		assert_true(available >= m["count"], "%s: mission possible" % id)
+		for r in Buildings.DATA[b]["cost"]:
+			assert_true(found[r] >= Buildings.DATA[b]["cost"][r], "%s: enough %s in one trip" % [b, r])
+		Progress.built.append(b)
+
+
+# --- progress ---
+
+func test_building_needs_mission_and_resources():
+	Progress.bag["wood"] = 50
+	assert_false(Progress.build("house_wood"), "mission first")
+	Progress.bag["wood"] = 0
+	Progress.region = "forest"
+	watch_signals(Progress)
+	Progress.add_resource("wood", 8)
+	assert_false(Progress.is_mission_done("forest"))
+	Progress.add_resource("wood", 3)
+	assert_true(Progress.is_mission_done("forest"))
+	assert_signal_emit_count(Progress, "mission_done", 1)
+	Progress.add_resource("wood", 1)
+	assert_signal_emit_count(Progress, "mission_done", 1, "only announced once")
+	assert_false(Progress.is_open("lake"))
+	assert_true(Progress.build("house_wood"))
+	assert_eq(Progress.bag["wood"], 3)
+	assert_true(Progress.is_open("lake"), "and it opens the next place")
+	assert_false(Progress.build("house_wood"), "only once")
+
+
+func test_saving_and_loading():
+	Progress.save_file = SAVE
+	Progress.region = "forest"
+	Progress.add_resource("wood", 12)
+	Progress.build("house_wood")
+	await wait_process_frames(2)
+	Progress.save_file = ""
+	Progress.start_over()
+	Progress.save_file = SAVE
+	Progress.load_game()
+	assert_eq(Progress.bag, {"wood": 3, "stone": 0})
+	assert_eq(Progress.built, ["house_wood"] as Array[String])
+	assert_true(Progress.is_mission_done("forest"))
+
+
+func test_a_broken_save_does_no_harm():
+	for text in ["{oops", "[]", '{"bag": 3, "missions": {"moon": 4, "lake": 999}, "built": ["castle", "house_wood"]}']:
+		var f := FileAccess.open(SAVE, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		Progress.save_file = SAVE
+		Progress.load_game()
+		Progress.save_file = ""
+	assert_eq(Progress.bag, {"wood": 0, "stone": 0})
+	assert_eq(Progress.built, ["house_wood"] as Array[String], "unknown buildings are left out")
+	assert_eq(Progress.mission_count("lake"), 5)
+
+
+# --- in the game ---
+
+func test_the_base_starts_empty_and_a_house_goes_up():
+	await _enter(Regions.BASE)
+	var base: BaseBuilder = main.get_node("BaseBuilder")
+	assert_eq(base.plots.size(), 3)
+	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, 12)
+	await wait_physics_frames(2)
+	assert_string_contains(player.in_reach.prompt(), "first finish the mission in the Forest")
+	assert_false(player.in_reach.can_use())
+	Progress.mission_counts["forest"] = 9
+	Progress.bag["wood"] = 9
+	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, -8)
+	await wait_physics_frames(2)
+	assert_string_contains(player.in_reach.prompt(), "Build wooden house")
+	await _tap_key(KEY_E)
+	assert_eq(Progress.built, ["house_wood"] as Array[String])
+	assert_eq(base.plots.size(), 2)
+	assert_gt(player.global_position.y, BaseBuilder.door_of("house_wood").y, "he isn't inside the walls")
+	assert_eq(main.tile_at(Vector2i(10, 15)), World.Tile.STONE, "with a path to it")
+
+
+func test_breaking_logs_gives_wood():
+	await _enter("forest")
+	var logs: Array = get_tree().get_nodes_in_group("loose").filter(func(b): return b.kind == "logs")
+	assert_eq(logs.size(), 7)
+	player.global_position = logs[0].global_position + Vector2(0, 14)
+	logs[0].hurt(99.0)
+	await wait_seconds(1.6)
+	assert_eq(Progress.bag["wood"], 3)
+	assert_eq(Progress.mission_count("forest"), 3)
+
+
+func test_defeated_hush_count():
+	Progress.built.append("house_wood")
+	await _enter("lake")
+	var hush: Array = get_tree().get_nodes_in_group("targets").filter(func(t): return t is HushEnemy)
+	assert_eq(hush.size(), 7)
+	hush[0].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	assert_eq(Progress.mission_count("lake"), 1)
+
+
+## Open the table's map and travel, from each device.
+func test_travel_with_every_device():
+	for how in ["keyboard", "controller", "touch"]:
+		await _enter(Regions.BASE)
+		watch_signals(main)
+		var tc: Control = main.get_node("UI/TouchControls")
+		var stance_before: String = player.get_node("Combat").stance
+		player.global_position = main.get_node("Entities/MapSpot").global_position + Vector2(0, 16)
+		await wait_physics_frames(3)
+		assert_not_null(player.in_reach, "at the table")
+		match how:
+			"keyboard":
+				await _tap_key(KEY_E)
+			"controller":
+				await _tap_button(JOY_BUTTON_A)
+			"touch":
+				tc.visible = true
+				tc.touch_down(2, tc.use_center())
+				await wait_physics_frames(2)
+				await wait_process_frames(3)
+		assert_true(main.world_map.visible, "%s: the map is open" % how)
+		assert_true(get_tree().paused, how)
+		assert_false(tc.visible, "the touch buttons make way")
+		assert_false(Input.is_action_pressed("interact"), "%s: nothing stays pressed" % how)
+		assert_false(player.is_dashing(), "%s: it opens the map instead of dashing" % how)
+		assert_eq(player.get_node("Combat").stance, stance_before, "and the stance stays")
+		assert_eq(main.world_map.selected, 0, "starts on the forest")
+		match how:
+			"keyboard":
+				await _tap_key(KEY_E)
+			"controller":
+				await _tap_button(JOY_BUTTON_A)
+			"touch":
+				await _tap_at(main.world_map.pin_at("forest"))
+				await _tap_at(main.world_map.go_rect().get_center())
+		assert_false(main.world_map.visible, "%s: it goes" % how)
+		get_tree().paused = false  # or this wait would stand still too
+		await wait_seconds(0.7)
+		assert_signal_emitted_with_parameters(main, "left", ["forest"])
+		assert_false(get_tree().paused, how)
+		clear_signal_watcher()  # it can loop forever over a freed object
+		main.free()
+		Progress.region = Regions.BASE
+
+
+func test_closed_places_stay_closed():
+	await _enter(Regions.BASE)
+	watch_signals(main)
+	main.world_map.open()
+	await wait_process_frames(2)
+	await _tap_key(KEY_D)
+	assert_eq(main.world_map.entries[main.world_map.selected], "lake")
+	assert_string_contains(" ".join(WorldMap.details("lake")), "Opens when you build the wooden house")
+	await _tap_key(KEY_E)
+	assert_true(main.world_map.visible)
+	assert_signal_not_emitted(main, "left")
+
+
+## Closing with B must not also set off B's attack.
+func test_closing_the_map_does_not_attack():
+	await _enter(Regions.BASE)
+	main.world_map.open()
+	await wait_process_frames(3)
+	_button(JOY_BUTTON_B, true)
+	await wait_process_frames(4)
+	assert_false(main.world_map.visible)
+	assert_true(get_tree().paused, "waits for the button to be let go")
+	_button(JOY_BUTTON_B, false)
+	await wait_process_frames(4)
+	assert_false(get_tree().paused)
+	await wait_physics_frames(2)
+	assert_eq(player.get_node("Combat").cooldown_left, 0.0)
+
+
+func test_space_still_dashes_beside_the_table():
+	await _enter(Regions.BASE)
+	await wait_physics_frames(2)
+	assert_true(player.try_dash(Vector2.DOWN))
+
+
+func test_the_way_home():
+	await _enter("forest")
+	watch_signals(main)
+	player.global_position = main.get_node("Entities/MapSpot").global_position + Vector2(0, 12)
+	await wait_physics_frames(2)
+	assert_eq(player.in_reach.prompt(), "Go home")
+	await _tap_key(KEY_E)
+	await wait_seconds(0.7)
+	assert_signal_emitted_with_parameters(main, "left", [Regions.BASE])
+
+
+func test_starting_over_asks_twice():
+	await _enter(Regions.BASE)
+	Progress.bag["wood"] = 7
+	main.world_map.open()
+	main.world_map.select(main.world_map.entries.size() - 1)
+	main.world_map.confirm()
+	assert_eq(Progress.bag["wood"], 7, "once isn't enough")

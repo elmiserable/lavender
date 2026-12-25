@@ -8,11 +8,14 @@ extends Node
 ##   or K, AoE = F or L (or middle click).
 ##   1-4 pick a stance (earth, water, fire, air); Q / E or the mouse wheel
 ##   step through them.
+##   E also uses the thing in front of you (map table, building spot) while
+##   its prompt shows; Enter always does.
 ## Gamepad: left stick to move (tilt a little to stroll), A / bottom button to dash, right stick aims.
 ##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
 ##   AoE = B / right face button.
 ##   D-pad picks a stance (down earth, left water, right fire, up air);
-##   LB / RB step through them.
+##   LB / RB step through them. A uses the thing in front of you instead of
+##   dashing while its prompt shows.
 ## Touch: see touch_controls.gd. It presses the same actions and hands its
 ##   aim direction to this script.
 
@@ -47,6 +50,8 @@ var _touch_stance := -1
 
 
 func _ready() -> void:
+	if ["mobile", "web_android", "web_ios"].any(OS.has_feature):
+		aim_mode = AimMode.TOUCH  # so the first hints name the buttons on screen
 	for action in MOVE_ACTIONS:
 		_ensure_action(action)
 		for key in MOVE_ACTIONS[action]:
@@ -101,6 +106,13 @@ func _ready() -> void:
 	_add_key("stance_prev", KEY_Q)
 	_add_button("stance_prev", JOY_BUTTON_LEFT_SHOULDER)
 	_add_mouse("stance_prev", MOUSE_BUTTON_WHEEL_UP)
+	# Uses the thing in front of you. It shares E and A with stance and dash:
+	# whatever is in reach goes first (see Player.used_something).
+	_ensure_action("interact")
+	_add_key("interact", KEY_E)
+	_add_key("interact", KEY_ENTER)
+	_add_button("interact", JOY_BUTTON_A)
+	_set_up_menu_actions()
 	# Shows how fast the game runs (see SpeedReadout).
 	_ensure_action("speed_readout")
 	_add_key("speed_readout", KEY_F3)
@@ -110,6 +122,42 @@ func _ready() -> void:
 		_ensure_action(action)
 		_add_key(action, STANCE_KEYS[i])
 		_add_button(action, STANCE_PAD[i])
+
+
+## Moving around in a menu (the world map).
+func _set_up_menu_actions() -> void:
+	for action in ["menu_prev", "menu_next", "menu_ok", "menu_back"]:
+		_ensure_action(action, 0.5)
+	for key in [KEY_A, KEY_LEFT, KEY_W, KEY_UP]:
+		_add_key("menu_prev", key)
+	for key in [KEY_D, KEY_RIGHT, KEY_S, KEY_DOWN]:
+		_add_key("menu_next", key)
+	for button in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP]:
+		_add_button("menu_prev", button)
+	for button in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN]:
+		_add_button("menu_next", button)
+	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		for side in [-1.0, 1.0]:
+			var ev := InputEventJoypadMotion.new()
+			ev.axis = axis
+			ev.axis_value = side
+			InputMap.action_add_event("menu_prev" if side < 0.0 else "menu_next", ev)
+	for key in [KEY_E, KEY_ENTER, KEY_SPACE]:
+		_add_key("menu_ok", key)
+	_add_button("menu_ok", JOY_BUTTON_A)
+	for key in [KEY_ESCAPE, KEY_BACKSPACE]:
+		_add_key("menu_back", key)
+	_add_button("menu_back", JOY_BUTTON_B)
+
+
+## The button that uses things, by its name on the device in use.
+func use_button() -> String:
+	match aim_mode:
+		AimMode.STICK:
+			return "A"
+		AimMode.TOUCH:
+			return "USE"
+	return "E"
 
 
 func _add_mouse(action: String, button: MouseButton) -> void:

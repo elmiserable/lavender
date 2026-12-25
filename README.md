@@ -1,13 +1,22 @@
 # Lavender & the Hush
 
-A single-player 2D top-down game with elemental combat in one handcrafted
-open world. Made with [Godot 4.7](https://godotengine.org) (free, MIT licence)
+A single-player 2D top-down game with elemental combat: one base that grows,
+and a handcrafted world you travel through a map. Made with [Godot 4.7](https://godotengine.org) (free, MIT licence)
 and GDScript.
 
 ## What's in it so far
-- A small test map seen close-up from a 3/4 top-down angle: a cottage, a pond
-  with earth banks, stone paths and woods around the edges. Water, trees
-  and the house block the player.
+- **A base that grows**: an empty square with a map table and three building
+  spots. A finished mission plus resources puts up a building, with a path and
+  lamps, and opens the next place on the map.
+- **A world map** at the map table: pick a place, see its mission and what it
+  gives, and go. So far a forest, a lake, hills, and the practice ground
+  (the old test map: a cottage, dummies, a campfire, a pond and wind). A post
+  where you arrive takes you home.
+- **Missions and resources**: collect wood, defeat Hush. Break piles of logs
+  and stone with any attack and the pieces fly to you. All of the places,
+  missions, buildings and amounts are placeholders.
+- **Saved by itself** the moment something changes (`user://progress.json`,
+  in a browser its own storage). "Start over" on the map wipes it.
 - A loading screen with the game's name over a lavender field full of Hush
   (`tools/art/title.py`); on the web it has a progress bar
   (`tools/web_shell/loading.js`).
@@ -63,7 +72,7 @@ and GDScript.
     Pips under the player show the step.
   - Water, fire and air only work near their source (water, a fire, inside
     wind) and so far only have their light attack.
-  - A combat test area south-west of the start: three training dummies,
+  - A combat test area in the practice ground, south-west of where you arrive: three training dummies,
     a small pond, a campfire, boulders, crates, barrels and a
     patch of wind.
 - **Simple Hush enemies**: people taken over by the lavender. Dusty
@@ -87,16 +96,20 @@ and GDScript.
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash,
-    hold C to stroll. F3 shows the speed readout.
+    hold C to stroll. E (or Enter) uses the thing in front of you while its
+    prompt shows. On the map: A / D, E to go, Esc to close, or click. F3 shows the speed readout.
   - Controller: left stick to move (tilt a little to
     walk), right stick to aim (light aim assist).
     Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down
-    earth, left water, right fire, up air) or LB / RB. A to dash.
+    earth, left water, right fire, up air) or LB / RB. A to dash, or to use
+    the thing in front of you while its prompt shows. On the map: stick or
+    D-pad, A to go, B to close.
     View / Select shows the speed readout.
   - Touch: left half of the screen is a joystick (drag a little to
     walk). Bottom right: LIGHT,
     HEAVY (tap = the way you face with aim assist, or drag out to aim and
-    let go) and AOE; stance buttons up the right edge; DASH;
+    let go) and AOE; USE appears beside something you can use; tap places and
+    buttons on the map; stance buttons up the right edge; DASH;
     FPS in the top right corner shows the speed readout.
     Always landscape: held upright, the game is drawn sideways, and on Android
     the first tap also goes fullscreen and locks landscape
@@ -109,6 +122,9 @@ and GDScript.
 |---|---|
 | `scenes/` | The game's building blocks (`main.tscn` is the world, `player.tscn` the player) |
 | `scripts/` | The code. `player.gd` = movement and dash, `world.gd` = builds the map and places objects, `camera_rig.gd` = camera, `touch_controls.gd` = phone controls, `game_input.gd` = keyboard/gamepad keys |
+| `scripts/base/` | The base and the trips. `regions.gd` = every place on the map, `buildings.gd` = what can be built and its cost (change numbers here), `progress.gd` = what you have achieved, and saving, `base_builder.gd` = building spots, `interactable.gd` = things you can use, `resource_drop.gd` = pieces that fly to you |
+| `scripts/world/region_layout.gd` | Turns a place's entry in `regions.gd` into land, trees and what you came for |
+| `scripts/ui/world_map.gd`, `goal_panel.gd` | The map screen; resources, goal, prompts and banners |
 | `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area; `hush_enemy.gd` = the simple Hush enemy |
 | `scripts/light/` | How things look lit: `look.gd` = shared materials and "give this a shadow / a reflection", `sun_light.gd` = colours of sun and shade, `glow.gd` = lights from fires and attacks, `meadow.gd` = moving grass, `water_fx.gd` = ripples, `quality.gd` = what to switch off on slow devices |
 | `scripts/physics/` | How things behave: `element_field.gd` = fire and water on the ground, `loose_body.gd` = things you can push and break, `forces.gd` = what each attack does to its surroundings, `afflictions.gd` = being wet or on fire, `debris.gd` = splinters, sparks, drops and leaves |
