@@ -269,6 +269,13 @@ static func test_pond(w: int, h: int) -> Array:
 	return [Vector2(area.position) + Vector2(3.5, 2.5), 2.4]
 
 
+## The last Hush around the special one is gone: the person is free.
+func _on_guard_defeated() -> void:
+	if get_tree().get_nodes_in_group("guards").is_empty():
+		for special: HushEnemy in get_tree().get_nodes_in_group("special_hush"):
+			special.release()
+
+
 ## The lavender dust falls away and the person it had taken over stands there.
 func _on_person_freed(hush: HushEnemy, look: int) -> void:
 	var p := Townsperson.create(look)
@@ -294,6 +301,13 @@ func add_child_for_plan(p: Dictionary) -> void:
 			var e := HushEnemy.new()
 			e.body = p["body"]
 			e.position = p["pos"]
+			if p.get("guard", false):
+				if Progress.has_found(region):
+					e.free()
+					return
+				e.roam_radius = 16.0
+				e.add_to_group("guards")
+				e.defeated.connect(_on_guard_defeated)
 			entities.add_child(e)
 		"person":
 			if Progress.has_found(region):

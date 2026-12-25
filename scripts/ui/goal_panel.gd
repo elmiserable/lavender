@@ -54,7 +54,10 @@ static func goal_text() -> String:
 			if next != "" and Buildings.DATA[next]["person"] == Progress.region and not Progress.can_afford(next):
 				return "Collect %s for the %s" % [Buildings.cost_text(next), str(Buildings.DATA[next]["name"]).to_lower()]
 			return "Collect more, or go home"
-		return "Find the glowing Hush and defeat it"
+		var all: int = Regions.get_def(Progress.region)["person"]["guards"]
+		var tree := Engine.get_main_loop() as SceneTree
+		return "Clear the Hush around the glowing one: %d / %d" % [
+			all - tree.get_nodes_in_group("guards").size(), all]
 	var b := Progress.next_building()
 	if b == "":
 		return "Everything is built"

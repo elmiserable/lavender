@@ -105,11 +105,12 @@ func test_what_you_came_for_can_be_reached():
 			walkable[c] = true
 		var counts := {}
 		for p in RegionLayout.plan(id):
-			var kind: String = p["kind"]
+			var kind: String = "guard" if p.get("guard", false) else p["kind"]
 			counts[kind] = counts.get(kind, 0) + 1
-			if kind in ["logs", "stones", "hush", "person"]:
+			if kind in ["logs", "stones", "hush", "person", "guard"]:
 				assert_true(walkable.has(Vector2i((p["pos"] / World.TILE_SIZE).floor())), "%s in %s" % [kind, id])
 		assert_eq(counts.get("person", 0), 1, "one person in %s" % id)
+		assert_eq(counts.get("guard", 0), Regions.get_def(id)["person"]["guards"], id)
 		for kind in ["logs", "stones", "hush"]:
 			assert_eq(counts.get(kind, 0), Regions.get_def(id)[kind], "%s in %s" % [kind, id])
 
@@ -219,20 +220,22 @@ func test_breaking_logs_gives_wood():
 	assert_eq(Progress.bag["wood"], 3)
 
 
-func _hush(special: bool) -> Array:
-	return get_tree().get_nodes_in_group("targets").filter(
-		func(t): return t is HushEnemy and t.special == special)
-
-
-func test_defeating_the_special_hush_frees_a_person():
+func test_clearing_the_hush_around_someone_frees_them():
 	await _enter("forest")
-	assert_eq(_hush(false).size(), 4)
-	assert_eq(_hush(true).size(), 1)
-	_hush(false)[0].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
-	assert_eq(Progress.people.size(), 0, "a normal one frees nobody")
-	var special: HushEnemy = _hush(true)[0]
+	var guards := get_tree().get_nodes_in_group("guards")
+	assert_eq(guards.size(), 3)
+	var special: HushEnemy = get_tree().get_first_node_in_group("special_hush")
+	assert_false(special.is_in_group("targets"), "attacks pass the person by")
+	for t in get_tree().get_nodes_in_group("targets"):
+		if t is HushEnemy and t not in guards:
+			t.take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	assert_string_contains(GoalPanel.goal_text(), "0 / 3", "Hush elsewhere don't count")
+	guards[0].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	guards[1].burn_hurt(99.0)
+	assert_string_contains(GoalPanel.goal_text(), "2 / 3")
+	assert_false(Progress.has_found("forest"))
 	var at := special.position
-	special.take_hit(99.0, Vector2.ZERO, Elements.EARTH)
+	guards[2].take_hit(99.0, Vector2.ZERO, Elements.EARTH)
 	await wait_process_frames(2)
 	assert_true(Progress.has_found("forest"))
 	var people := get_tree().get_nodes_in_group("townspeople")
@@ -240,7 +243,8 @@ func test_defeating_the_special_hush_frees_a_person():
 	assert_almost_eq(people[0].position, at, Vector2(8, 8))
 	main.free()
 	await _enter("forest")
-	assert_eq(_hush(true).size(), 0, "they are gone from there")
+	assert_eq(get_tree().get_nodes_in_group("special_hush").size(), 0, "they are gone from there")
+	assert_eq(get_tree().get_nodes_in_group("guards").size(), 0)
 
 
 func test_people_wait_in_the_base():

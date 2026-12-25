@@ -13,10 +13,10 @@ and GDScript.
   (the old test map: a cottage, dummies, a campfire, a pond and wind). A post
   where you arrive takes you home.
 - **People and resources**: each place holds one special Hush, with a warm
-  light shining out of it. Defeat it and the person inside is free and waits
-  for you in the base. Break piles of logs and stone with any attack and the
+  light shining out of it. Clear the Hush around it and the person inside is
+  free and waits for you in the base. Break piles of logs and stone with any attack and the
   pieces fly to you. All of the places, people, buildings and amounts are
-  placeholders, and so is how someone joins you.
+  placeholders.
 - **Saved by itself** the moment something changes (`user://progress.json`,
   in a browser its own storage). "Start over" on the map wipes it.
 - A loading screen with the game's name over a lavender field full of Hush
