@@ -7,6 +7,9 @@ extends RefCounted
 const World := preload("res://scripts/world.gd")
 ## How far the Hush around a special one stand from it, in world pixels.
 const GUARD_RING := 38.0
+## What a place can hold to gather: the count in Regions -> the object.
+const GATHER := {"dead_trees": "dead_tree", "logs": "logs", "rock_faces": "rock_face", "stones": "stones",
+	"clay_banks": "clay_bank", "clay": "clay_lumps", "ore_veins": "ore_vein", "ore": "ore_lumps"}
 
 
 ## Which tile goes where: grid[y][x]. In the base, paving appears with each
@@ -65,7 +68,8 @@ static func clear_areas(id: String) -> Array:
 
 
 ## Where every object goes: [{kind, pos}], pos in world pixels. Besides
-## props there are "logs", "stones" and "hush" (with "body", its shape), and
+## props there are the things to gather (see GATHER), "wind" (with "size"),
+## "campfire", "hush" (with "body", its shape), and
 ## "person" (with "look"): the special Hush, with a ring of "guard" Hush.
 ## `reachable` cells are the ones you can walk to from the start.
 static func plan(id: String) -> Array:
@@ -91,14 +95,27 @@ static func plan(id: String) -> Array:
 			var around := Vector2.from_angle(TAU * i / guards + 0.5) * GUARD_RING
 			out.append({"kind": "hush", "guard": true, "pos": _center(at) + around, "body": i % HushEnemy.BODIES})
 		_reserve(taken, Rect2i(at - Vector2i(3, 3), Vector2i(7, 7)))
-	for kind in ["logs", "stones", "hush"]:
-		for i in def.get(kind, 0):
-			var c := _far_spot(spots, taken, rng)
-			var item := {"kind": kind, "pos": _center(c) + Vector2(0, 5)}
-			if kind == "hush":
-				item["body"] = i % HushEnemy.BODIES
-			out.append(item)
-			_reserve(taken, Rect2i(c - Vector2i.ONE, Vector2i(3, 3)))
+	for r: Rect2i in def.get("wind", []):
+		out.append({"kind": "wind", "pos": Vector2(r.position) * World.TILE_SIZE,
+			"size": Vector2(r.size) * World.TILE_SIZE})
+	for c: Vector2i in def.get("fires", []):
+		out.append({"kind": "campfire", "pos": _center(c) + Vector2(0, 5)})
+		_reserve(taken, Rect2i(c - Vector2i.ONE, Vector2i(3, 3)))
+	for key in GATHER:
+		var kind: String = GATHER[key]
+		var big := ResourceSource.KINDS.has(kind)
+		var needs: String = (ResourceSource.KINDS if big else LooseBody.KINDS)[kind]["needs"]
+		var beside := spots.filter(func(c: Vector2i) -> bool: return _is_beside(needs, c, def, g))
+		for i in def.get(key, 0):
+			var c := _far_spot(beside, taken, rng)
+			out.append({"kind": kind, "pos": _center(c) + Vector2(0, 5)})
+			_reserve(taken, Rect2i(c - Vector2i(2 if big else 1, 1), Vector2i(5 if big else 3, 3)))
+	for i in def.get("hush", 0):
+		var c := _far_spot(spots, taken, rng)
+		out.append({"kind": "hush", "pos": _center(c) + Vector2(0, 5), "body": i % HushEnemy.BODIES})
+		_reserve(taken, Rect2i(c - Vector2i.ONE, Vector2i(3, 3)))
+	for r: Rect2i in def.get("wind", []):
+		_reserve(taken, r)  # clearings stay clear of other trees
 	# Then the plants and rocks around it.
 	for y in g.size():
 		for x in g[0].size():
@@ -131,6 +148,22 @@ static func plan(id: String) -> Array:
 			elif roll < rocks + 0.22:
 				out.append({"kind": "tuft", "pos": pos})
 	return out
+
+
+## True if something that `needs` an element can be gathered at cell `c`:
+## well inside the wind, a step from the lake, or around a fire.
+static func _is_beside(needs: String, c: Vector2i, def: Dictionary, g: Array) -> bool:
+	match needs:
+		Elements.AIR:
+			return def.get("wind", []).any(func(r: Rect2i) -> bool: return r.grow(-1).has_point(c))
+		Elements.WATER:
+			var edge := mini(mini(c.x, c.y), mini(g[0].size() - 1 - c.x, g.size() - 1 - c.y))
+			return edge > 5 and [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].any(
+				func(d: Vector2i) -> bool: return World._near_water(g, c.x + d.x, c.y + d.y))
+		Elements.FIRE:
+			return def.get("fires", []).any(func(f: Vector2i) -> bool:
+				return Vector2(f).distance_to(c) >= 2.0 and Vector2(f).distance_to(c) <= 3.0)
+	return true
 
 
 static func _reserve(taken: Dictionary, r: Rect2i) -> void:

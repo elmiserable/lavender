@@ -205,14 +205,16 @@ func _start_systems() -> void:
 	add_child(Ambience.new())
 
 
-## Puts one object on the map: something you can push (see LooseBody) or a
-## fixed one (see PropLibrary).
+## Puts one object on the map: something you can push (see LooseBody), a big
+## source of a resource (see ResourceSource) or a fixed one (see PropLibrary).
 func add_object(kind: String, at: Vector2) -> Node2D:
 	var node: Node2D
 	if kind == "rock":
 		node = Boulder.new()  # big rocks lying around can be thrown
 	elif LooseBody.KINDS.has(kind):
 		node = LooseBody.create(kind)
+	elif ResourceSource.KINDS.has(kind):
+		node = ResourceSource.create(kind)
 	else:
 		node = Prop.create(kind)
 		if PropLibrary.get_def(kind).get("plant", false):

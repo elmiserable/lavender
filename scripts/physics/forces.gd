@@ -27,7 +27,10 @@ static func cone(tree: SceneTree, element: String, start: Vector2, feet: Vector2
 		if Aim.in_cone(start, dir, b.hit_center(), reach, arc, 8.0):
 			var near := 1.0 - 0.5 * clampf(b.hit_center().distance_to(start) / reach, 0.0, 1.0)
 			b.shove(dir * p["shove"] * near, p["hop"] * near)
-			b.hurt(damage, dir)
+			b.hurt(damage, dir, element)
+	for s: ResourceSource in tree.get_nodes_in_group("sources"):
+		if Aim.in_cone(start, dir, s.hit_center(), reach, arc, s.hit_radius):
+			s.work(element, damage, dir)
 	for t in tree.get_nodes_in_group("rustlers"):
 		if Aim.in_cone(feet, dir, t.global_position, reach, arc, 8.0):
 			t.rustle(dir, p["grass"])
@@ -54,7 +57,11 @@ static func blast(tree: SceneTree, element: String, center: Vector2, reach: floa
 		if away.length() <= reach + 8.0:
 			var near := 1.0 - 0.5 * clampf(away.length() / reach, 0.0, 1.0)
 			b.shove(away.normalized() * p["shove"] * 1.6 * near, p["hop"] * 2.4 * near)
-			b.hurt(damage, away.normalized())
+			b.hurt(damage, away.normalized(), element)
+	for s: ResourceSource in tree.get_nodes_in_group("sources"):
+		var away: Vector2 = s.global_position - center
+		if away.length() <= reach + s.hit_radius:
+			s.work(element, damage, away.normalized())
 	for t in tree.get_nodes_in_group("rustlers"):
 		var away: Vector2 = t.global_position - center
 		if away.length() <= reach + 24.0:

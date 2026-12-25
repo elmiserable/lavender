@@ -1,6 +1,6 @@
 class_name ResourceDrop
 extends Node2D
-## A piece of wood or stone lying around. It pops out of what you broke, lies
+## A piece of wood, stone, clay or metal lying around. It pops out of what you broke, lies
 ## there a moment, then flies to you once you're close.
 
 const PULL_FROM := 90.0

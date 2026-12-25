@@ -13,11 +13,11 @@ const SAVE_FILE := "user://progress.json"
 ## What a mission took in version 1 saves, which had no people yet. Whoever
 ## had finished one keeps it as the person found there.
 const OLD_MISSIONS := {"forest": 9, "lake": 5, "hills": 8}
-const RESOURCES := ["wood", "stone"]
+const RESOURCES := ["wood", "stone", "clay", "metal"]
 
 ## The place you're in. Not saved: a new session starts in the base.
 var region := Regions.BASE
-var bag := {"wood": 0, "stone": 0}
+var bag := {"wood": 0, "stone": 0, "clay": 0, "metal": 0}
 ## The people who joined you, by the place they were found in.
 var people: Array[String] = []
 var built: Array[String] = []
@@ -83,7 +83,7 @@ func next_building() -> String:
 
 
 func start_over() -> void:
-	bag = {"wood": 0, "stone": 0}
+	bag = {"wood": 0, "stone": 0, "clay": 0, "metal": 0}
 	people.clear()
 	built.clear()
 	_touch()

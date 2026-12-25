@@ -6,7 +6,8 @@ extends Control
 
 const INK := Color(0.1, 0.07, 0.15, 0.85)
 const BANNER_TIME := 3.0
-const ICONS := {"wood": preload("res://art/wood_icon.png"), "stone": preload("res://art/stone_icon.png")}
+const ICONS := {"wood": preload("res://art/wood_icon.png"), "stone": preload("res://art/stone_icon.png"),
+	"clay": preload("res://art/clay_icon.png"), "metal": preload("res://art/metal_icon.png")}
 
 var _title := ""
 var _note := ""
@@ -52,7 +53,7 @@ static func goal_text() -> String:
 		if Progress.has_found(Progress.region):
 			var next := Progress.next_building()
 			if next != "" and Buildings.DATA[next]["person"] == Progress.region and not Progress.can_afford(next):
-				return "Collect %s for the %s" % [Buildings.cost_text(next), str(Buildings.DATA[next]["name"]).to_lower()]
+				return "Collect %s for the %s" % [Buildings.missing_text(next), str(Buildings.DATA[next]["name"]).to_lower()]
 			return "Collect more, or go home"
 		var all: int = Regions.get_def(Progress.region)["person"]["guards"]
 		var tree := Engine.get_main_loop() as SceneTree
@@ -66,7 +67,7 @@ static func goal_text() -> String:
 	if not Progress.has_found(def["person"]):
 		return "Next: use the map to go to the %s" % place
 	if not Progress.can_afford(b):
-		return "Next: %s for the %s" % [Buildings.cost_text(b), str(def["name"]).to_lower()]
+		return "Next: %s for the %s" % [Buildings.missing_text(b), str(def["name"]).to_lower()]
 	return "Next: build the %s" % str(def["name"]).to_lower()
 
 
@@ -80,7 +81,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var x := size.x - 44.0
-	for r in ["stone", "wood"]:
+	for r in ["metal", "clay", "stone", "wood"]:
 		var count := str(Progress.bag[r])
 		x -= font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_text(font, Vector2(x, 20.0 - 4.0 * _bounce.get(r, 0.0)), count, 12, Color.WHITE)

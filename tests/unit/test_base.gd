@@ -107,24 +107,81 @@ func test_what_you_came_for_can_be_reached():
 		for p in RegionLayout.plan(id):
 			var kind: String = "guard" if p.get("guard", false) else p["kind"]
 			counts[kind] = counts.get(kind, 0) + 1
-			if kind in ["logs", "stones", "hush", "person", "guard"]:
+			if kind in RegionLayout.GATHER.values() + ["hush", "person", "guard", "campfire"]:
 				assert_true(walkable.has(Vector2i((p["pos"] / World.TILE_SIZE).floor())), "%s in %s" % [kind, id])
 		assert_eq(counts.get("person", 0), 1, "one person in %s" % id)
 		assert_eq(counts.get("guard", 0), Regions.get_def(id)["person"]["guards"], id)
-		for kind in ["logs", "stones", "hush"]:
-			assert_eq(counts.get(kind, 0), Regions.get_def(id)[kind], "%s in %s" % [kind, id])
+		assert_eq(counts.get("hush", 0), Regions.get_def(id)["hush"], id)
+		for key in RegionLayout.GATHER:
+			assert_eq(counts.get(RegionLayout.GATHER[key], 0), Regions.get_def(id).get(key, 0), "%s in %s" % [key, id])
 
 
-## No dead ends: following the goals, each place gives what its building costs.
+## Everything lies right beside its own element, on every trip.
+func test_resources_lie_beside_their_element():
+	for id in ["forest", "lake", "hills"]:
+		var g := RegionLayout.make_grid(id)
+		var plan := RegionLayout.plan(id)
+		var winds := plan.filter(func(p): return p["kind"] == "wind")
+		var fires := plan.filter(func(p): return p["kind"] == "campfire")
+		for p in plan:
+			var at: Vector2 = p["pos"]
+			match p["kind"]:
+				"logs", "dead_tree":
+					assert_true(winds.any(func(w): return Rect2(w["pos"], w["size"]).grow(-8.0).has_point(at)),
+						"%s: %s stands in the wind" % [id, p["kind"]])
+				"clay_lumps", "clay_bank":
+					var c := Vector2i((at / World.TILE_SIZE).floor())
+					assert_true(World._near_water(g, c.x, c.y) or World._near_water(g, c.x - 1, c.y)
+						or World._near_water(g, c.x + 1, c.y) or World._near_water(g, c.x, c.y + 1)
+						or World._near_water(g, c.x, c.y - 1), "%s: %s is at the water" % [id, p["kind"]])
+				"ore_lumps", "ore_vein":
+					assert_true(fires.any(func(f): return f["pos"].distance_to(at) < 52.0),
+						"%s: %s is beside a fire" % [id, p["kind"]])
+
+
+## What one trip to each place holds, by resource.
+func _trip(id: String) -> Dictionary:
+	var out := {}
+	for p in RegionLayout.plan(id):
+		var gives := {}
+		if LooseBody.KINDS.has(p["kind"]):
+			gives = LooseBody.KINDS[p["kind"]].get("gives", {})
+		elif ResourceSource.KINDS.has(p["kind"]):
+			gives = ResourceSource.KINDS[p["kind"]]["gives"]
+		for r in gives:
+			out[r] = out.get(r, 0) + gives[r]
+	return out
+
+
+func test_one_trip_holds_what_the_design_says():
+	assert_eq(_trip("forest"), {"wood": 39})
+	assert_eq(_trip("lake"), {"stone": 18, "clay": 24})
+	assert_eq(_trip("hills"), {"stone": 36, "metal": 24})
+
+
+## No dead ends: one thorough trip to each place pays for everything, and
+## every place is open by the time it's needed.
 func test_costs_can_be_met():
+	assert_eq(Buildings.DATA["house_wood"]["cost"], {"wood": 9})
+	assert_eq(Buildings.DATA["house_stone"]["cost"], {"wood": 6, "stone": 12, "clay": 6})
+	assert_eq(Buildings.DATA["house_big"]["cost"], {"wood": 9, "stone": 18, "clay": 6, "metal": 6})
 	for b in Buildings.ORDER:
 		var id: String = Buildings.DATA[b]["person"]
 		assert_true(Progress.is_open(id), "%s is open by the time you need it" % id)
-		var def := Regions.get_def(id)
-		var found := {"wood": def["logs"] * 3, "stone": def["stones"] * 3}
-		for r in Buildings.DATA[b]["cost"]:
-			assert_true(found[r] >= Buildings.DATA[b]["cost"][r], "%s: enough %s in one trip" % [b, r])
-		Progress.built.append(b)
+		var trip := _trip(id)
+		for r in trip:
+			Progress.bag[r] += trip[r]
+		Progress.people.append(id)
+		assert_true(Progress.build(b), b)
+
+
+func test_a_spot_names_only_what_is_missing():
+	Progress.people.append("lake")
+	Progress.bag.merge({"wood": 6, "stone": 5}, true)
+	assert_eq(Buildings.missing_text("house_stone"), "7 stone, 6 clay")
+	assert_eq(BaseBuilder.plot_text("house_stone"), "Stone house: still needs 7 stone, 6 clay")
+	Progress.bag.merge({"stone": 12, "clay": 6}, true)
+	assert_eq(Buildings.missing_text("house_stone"), "")
 
 
 # --- progress ---
@@ -159,7 +216,7 @@ func test_saving_and_loading():
 	Progress.start_over()
 	Progress.save_file = SAVE
 	Progress.load_game()
-	assert_eq(Progress.bag, {"wood": 3, "stone": 0})
+	assert_eq(Progress.bag, {"wood": 3, "stone": 0, "clay": 0, "metal": 0})
 	assert_eq(Progress.built, ["house_wood"] as Array[String])
 	assert_true(Progress.has_found("forest"))
 
@@ -173,6 +230,7 @@ func test_an_old_save_keeps_finished_missions():
 	Progress.load_game()
 	assert_eq(Progress.people, ["forest"] as Array[String])
 	assert_eq(Progress.built, ["house_wood"] as Array[String])
+	assert_eq(Progress.bag, {"wood": 2, "stone": 4, "clay": 0, "metal": 0}, "from before clay and metal")
 
 
 func test_a_broken_save_does_no_harm():
@@ -183,7 +241,7 @@ func test_a_broken_save_does_no_harm():
 		Progress.save_file = SAVE
 		Progress.load_game()
 		Progress.save_file = ""
-	assert_eq(Progress.bag, {"wood": 0, "stone": 0})
+	assert_eq(Progress.bag, {"wood": 0, "stone": 0, "clay": 0, "metal": 0})
 	assert_eq(Progress.built, ["house_wood"] as Array[String], "unknown buildings are left out")
 	assert_eq(Progress.people, ["lake"] as Array[String])
 
@@ -215,7 +273,7 @@ func test_breaking_logs_gives_wood():
 	var logs: Array = get_tree().get_nodes_in_group("loose").filter(func(b): return b.kind == "logs")
 	assert_eq(logs.size(), 7)
 	player.global_position = logs[0].global_position + Vector2(0, 14)
-	logs[0].hurt(99.0)
+	logs[0].hurt(99.0, Vector2.RIGHT, Elements.AIR)
 	await wait_seconds(1.6)
 	assert_eq(Progress.bag["wood"], 3)
 

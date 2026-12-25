@@ -2,23 +2,29 @@ class_name LooseBody
 extends RigidBody2D
 ## A thing that isn't fixed to the ground: crates, barrels, rocks and
 ## boulders. You can push it by walking into it, attacks shove it, it bumps
-## into other things and comes to rest. Wooden ones break and burn.
+## into other things and comes to rest. Wooden ones break and burn. Piles of
+## something you gather break only with their own element.
 ##
 ## To add one: a picture in art/ and a line in KINDS.
 
 signal broken
 
 ## weight: heavier = harder to move. toughness: damage it takes to break
-## (0 = never). gives: resources that pop out when it breaks. boxy: flat sides instead of round ones. size: footprint. feet: the pixel that stands on the ground.
+## (0 = never). needs: the only element that breaks it (none = any attack).
+## gives: resources that pop out when it breaks. boxy: flat sides instead of round ones. size: footprint. feet: the pixel that stands on the ground.
 const KINDS := {
 	"crate": {"weight": 2.0, "toughness": 5.0, "size": Vector2(14, 7), "feet": Vector2(8, 15),
 		"shadow": Vector2(16, 5), "bits": Debris.WOOD, "burns": true, "boxy": true},
 	"barrel": {"weight": 1.5, "toughness": 5.0, "size": Vector2(11, 6), "feet": Vector2(7, 17),
 		"shadow": Vector2(14, 5), "bits": Debris.WOOD, "burns": true},
-	"logs": {"weight": 5.0, "toughness": 5.0, "size": Vector2(20, 8), "feet": Vector2(12, 16),
+	"logs": {"weight": 5.0, "toughness": 2.0, "needs": Elements.AIR, "size": Vector2(20, 8), "feet": Vector2(12, 16),
 		"shadow": Vector2(24, 6), "bits": Debris.WOOD, "burns": true, "boxy": true, "gives": {"wood": 3}},
-	"stones": {"weight": 7.0, "toughness": 7.0, "size": Vector2(20, 8), "feet": Vector2(12, 16),
+	"stones": {"weight": 7.0, "toughness": 4.0, "needs": Elements.EARTH, "size": Vector2(20, 8), "feet": Vector2(12, 16),
 		"shadow": Vector2(24, 6), "bits": Debris.STONE, "gives": {"stone": 3}},
+	"clay_lumps": {"weight": 6.0, "toughness": 6.0, "needs": Elements.WATER, "size": Vector2(20, 8),
+		"feet": Vector2(12, 16), "shadow": Vector2(24, 6), "bits": Debris.EARTH, "gives": {"clay": 3}},
+	"ore_lumps": {"weight": 7.0, "toughness": 8.0, "needs": Elements.FIRE, "size": Vector2(20, 8),
+		"feet": Vector2(12, 16), "shadow": Vector2(24, 6), "bits": Debris.STONE, "gives": {"metal": 3}},
 	"rock_small": {"weight": 1.2, "toughness": 0.0, "size": Vector2(9, 5), "feet": Vector2(6, 9),
 		"shadow": Vector2(12, 4), "bits": Debris.STONE},
 	"rock": {"weight": 8.0, "toughness": 0.0, "size": Vector2(17, 8), "feet": Vector2(11, 15),
@@ -32,6 +38,9 @@ const BURN_TIME := 3.5
 
 var kind := "crate"
 var sprite: Sprite2D
+var hit_radius := 9.0
+## The element symbol over it (null if any attack works).
+var need_sign: NeedSign
 var health := 0.0
 var burn_left := 0.0
 var wet_left := 0.0
@@ -92,12 +101,22 @@ func build(which: String) -> void:
 		shape.rotation = PI / 2.0
 	shape.position = Vector2(0, -def["size"].y / 2.0)
 	add_child(shape)
+	if needs() != "":
+		need_sign = NeedSign.create(needs(), 22.0)
+		add_child(need_sign)
 
 
 func _ready() -> void:
 	add_to_group("loose")
+	if needs() != "":
+		add_to_group("gather")
 	add_to_group("grass_pushers")
 	body_entered.connect(_on_bump)
+
+
+## The only element that breaks it ("" = any attack does).
+func needs() -> String:
+	return KINDS[kind].get("needs", "")
 
 
 func hit_center() -> Vector2:
@@ -114,9 +133,13 @@ func shove(speed: Vector2, hop := 0.0) -> void:
 		_up = hop / sqrt(mass)
 
 
-## Takes damage. Returns true if that broke it.
-func hurt(damage: float, dir := Vector2.ZERO) -> bool:
+## Takes damage from an attack of `element`. Returns true if that broke it.
+func hurt(damage: float, dir := Vector2.ZERO, element := "") -> bool:
 	if KINDS[kind]["toughness"] <= 0.0 or health <= 0.0:
+		return false
+	if needs() != "" and element != needs():
+		need_sign.shake()
+		Sound.play_at("knock", global_position, -12.0)
 		return false
 	health -= damage
 	Debris.burst(get_tree(), KINDS[kind]["bits"], global_position, 3, 8.0, dir * 40.0)
@@ -127,11 +150,12 @@ func hurt(damage: float, dir := Vector2.ZERO) -> bool:
 	return true
 
 
-func break_apart(dir := Vector2.ZERO) -> void:
+## `burnt` = it went up in flames, so there is nothing left to pick up.
+func break_apart(dir := Vector2.ZERO, burnt := false) -> void:
 	health = 0.0
 	Debris.burst(get_tree(), KINDS[kind]["bits"], global_position, 16, 7.0, dir * 70.0, 1.2)
 	Sound.play_at("break", global_position)
-	var gives: Dictionary = KINDS[kind].get("gives", {})
+	var gives: Dictionary = {} if burnt else KINDS[kind].get("gives", {})
 	for resource in gives:
 		ResourceDrop.scatter(get_parent(), position, resource, gives[resource])
 	broken.emit()
@@ -199,7 +223,7 @@ func _physics_process(delta: float) -> void:
 		if burn_left <= 0.0:
 			_stop_burning()
 			Debris.burst(get_tree(), Debris.SMOKE, global_position, 5, 8.0)
-			break_apart()
+			break_apart(Vector2.ZERO, true)
 			return
 	if height > 0.0 or _up > 0.0:
 		_up -= GRAVITY * delta
