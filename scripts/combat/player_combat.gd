@@ -110,7 +110,8 @@ func _read_stance_input() -> void:
 	for i in Elements.ORDER.size():
 		if Input.is_action_just_pressed("stance_%d" % i):
 			set_stance(Elements.ORDER[i])
-	if Input.is_action_just_pressed("stance_next"):
+	var busy: bool = get_parent().get("used_something") == true  # E opened something
+	if Input.is_action_just_pressed("stance_next") and not busy:
 		cycle_stance(1)
 	if Input.is_action_just_pressed("stance_prev"):
 		cycle_stance(-1)

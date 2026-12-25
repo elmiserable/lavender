@@ -11,6 +11,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import base  # noqa: E402
 import character  # noqa: E402
 import combat  # noqa: E402
 import hush  # noqa: E402
@@ -26,6 +27,7 @@ props.build(out)
 character.build(out)
 combat.build(out)
 hush.build(out)
+base.build(out)
 title.build(out)
 normals.build(out)  # last: it reads the pictures made above
 print("art written to", os.path.normpath(out))

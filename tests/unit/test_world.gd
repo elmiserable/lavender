@@ -60,6 +60,7 @@ func test_spawn_area_is_clear():
 
 func test_main_scene_loads_and_player_starts_on_land():
 	var main = autofree(load("res://scenes/main.tscn").instantiate())
+	main.region = Regions.PRACTICE
 	add_child(main)
 	var cell = main.ground.local_to_map(main.get_node("Entities/Player").position)
 	assert_ne(main.tile_at(cell), World.Tile.WATER)

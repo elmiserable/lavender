@@ -24,9 +24,11 @@ PICTURES = {
     "rock": (0, 0, 1.2, 0.8), "rock_small": (0, 0, 1.2, 0.8), "stump": (0, 0, 0.9, 1.0),
     "crate": (0, 0, 0.35, 1.4), "barrel": (0, 0, 1.1, 1.0), "lamp": (0, 0, 0.9, 0.8),
     "house": (0, 0, 0.25, 1.5), "dummy": (0, 0, 1.0, 0.8),
+    "house_wood": (0, 0, 0.25, 1.5), "house_stone": (0, 0, 0.25, 1.5), "house_big": (0, 0, 0.25, 1.5),
+    "logs": (0, 0, 0.9, 1.0), "stones": (0, 0, 1.0, 0.8), "map_table": (0, 0, 0.3, 1.0),
     "hush": (28, 32, 1.1, 1.2), "player": (48, 48, 1.0, 0.8),
     # The ground is flat, so only its drawn bumps count.
-    "grass": (16, 16, 0.0, 0.8), "path": (16, 16, 0.0, 1.8), "soil": (16, 16, 0.0, 1.2),
+    "grass": (16, 16, 0.0, 0.8), "path": (16, 16, 0.0, 1.8), "soil": (16, 16, 0.0, 1.2), "earth": (16, 16, 0.0, 1.0),
 }
 MAX_PUFF = 7  # pixels from the edge after which a shape is flat on top
 

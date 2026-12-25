@@ -1,7 +1,7 @@
 """Ground tiles.
 
 grass.png  - 8 grass variants (16x16 each) for the base ground layer.
-water.png, soil.png, path.png - "dual-grid" overlay sets. Each set is a
+water.png, soil.png, earth.png, path.png - "dual-grid" overlay sets. Each set is a
 4x5 grid of 16x16 tiles: the first 16 are every combination of which of a
 tile's four corners are inside the terrain (index = TL + 2*TR + 4*BL + 8*BR),
 the last row holds extra variants of the completely filled tile.
@@ -197,6 +197,32 @@ def soil_paint(rows, field, variant):
     return img
 
 
+def earth_paint(rows, field, variant):
+    """Bare, dry ground: uneven patches and a few pebbles, no furrows."""
+    img = canvas(T, T)
+    peb = rng_grid(T, T, 700 + variant)
+    patch = value_noise(T, T, 4, 61, period=T)
+    for y in range(T):
+        for x in range(T):
+            sides = [(x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)]
+            if not rows[(x, y)]:
+                if any(inside_at(rows, a, b) for a, b in sides):
+                    img[y, x] = PAL["g1"]
+                continue
+            v = patch[y, x] + (peb[y, x] - 0.5) * 0.25
+            c = "d2" if v < 0.3 else "d3" if v < 0.88 else "d4"
+            if peb[y, x] > 0.975:
+                c = "s3"
+            elif y > 0 and peb[y - 1, x] > 0.975:
+                c = "d1"
+            if not inside_at(rows, x, y - 1):
+                c = "d1"
+            elif not all(inside_at(rows, a, b) for a, b in sides):
+                c = "d2"
+            img[y, x] = PAL[c]
+    return img
+
+
 def _cobbles(seed):
     """Wrapping Voronoi stones for the path."""
     pts = []
@@ -269,4 +295,5 @@ def build(out_dir):
     save(grass_atlas(), f"{out_dir}/grass.png")
     save(overlay_set(water_paint, amp=0.30, seed=3), f"{out_dir}/water.png")
     save(overlay_set(soil_paint, amp=0.18, seed=8), f"{out_dir}/soil.png")
+    save(overlay_set(earth_paint, amp=0.30, seed=12), f"{out_dir}/earth.png")
     save(overlay_set(path_paint, amp=0.28, seed=5), f"{out_dir}/path.png")

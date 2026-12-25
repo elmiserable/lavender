@@ -9,12 +9,16 @@ extends RigidBody2D
 signal broken
 
 ## weight: heavier = harder to move. toughness: damage it takes to break
-## (0 = never). boxy: flat sides instead of round ones. size: footprint. feet: the pixel that stands on the ground.
+## (0 = never). gives: resources that pop out when it breaks. boxy: flat sides instead of round ones. size: footprint. feet: the pixel that stands on the ground.
 const KINDS := {
 	"crate": {"weight": 2.0, "toughness": 5.0, "size": Vector2(14, 7), "feet": Vector2(8, 15),
 		"shadow": Vector2(16, 5), "bits": Debris.WOOD, "burns": true, "boxy": true},
 	"barrel": {"weight": 1.5, "toughness": 5.0, "size": Vector2(11, 6), "feet": Vector2(7, 17),
 		"shadow": Vector2(14, 5), "bits": Debris.WOOD, "burns": true},
+	"logs": {"weight": 5.0, "toughness": 5.0, "size": Vector2(20, 8), "feet": Vector2(12, 16),
+		"shadow": Vector2(24, 6), "bits": Debris.WOOD, "burns": true, "boxy": true, "gives": {"wood": 3}},
+	"stones": {"weight": 7.0, "toughness": 7.0, "size": Vector2(20, 8), "feet": Vector2(12, 16),
+		"shadow": Vector2(24, 6), "bits": Debris.STONE, "gives": {"stone": 3}},
 	"rock_small": {"weight": 1.2, "toughness": 0.0, "size": Vector2(9, 5), "feet": Vector2(6, 9),
 		"shadow": Vector2(12, 4), "bits": Debris.STONE},
 	"rock": {"weight": 8.0, "toughness": 0.0, "size": Vector2(17, 8), "feet": Vector2(11, 15),
@@ -127,6 +131,9 @@ func break_apart(dir := Vector2.ZERO) -> void:
 	health = 0.0
 	Debris.burst(get_tree(), KINDS[kind]["bits"], global_position, 16, 7.0, dir * 70.0, 1.2)
 	Sound.play_at("break", global_position)
+	var gives: Dictionary = KINDS[kind].get("gives", {})
+	for resource in gives:
+		ResourceDrop.scatter(get_parent(), position, resource, gives[resource])
 	broken.emit()
 	queue_free()
 

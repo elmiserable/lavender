@@ -13,14 +13,24 @@ extends Node2D
 ## reflections), Meadow (grass that moves), ElementField (fire and water on
 ## the ground), Debris (flying bits), Ambience (background sound).
 ##
-## South-west of the start there's a combat test area: training dummies, a
+## Which place it builds is `region` (see Regions): the base, one of the places
+## you travel to (land and objects come from RegionLayout), or the practice
+## ground, laid out below.
+##
+## In the practice ground, south-west of the start there's a combat test area: training dummies, a
 ## small pond (water), a campfire (fire), boulders (earth) and a patch of
 ## wind (air). A few simple Hush enemies drift around there too.
 ## See plan_test_area().
 
 enum Tile { GRASS, DIRT, WATER, STONE }
 
+## Asks to go to another place (sent once the picture has gone dark).
+signal left(region: String)
+
 const TILE_SIZE := 16
+## The place to build ("" = where Progress says you are).
+@export var region := ""
+## Size and layout of the practice ground.
 @export var map_width := 48
 @export var map_height := 32
 @export var map_seed := 1
@@ -33,6 +43,9 @@ const TILE_SIZE := 16
 @onready var player: Node2D = $Entities/Player
 @onready var camera: CameraRig = $Camera
 @onready var clouds: ColorRect = $Clouds
+@onready var goals: GoalPanel = $UI/Goals
+@onready var world_map: WorldMap = $UI/WorldMap
+@onready var curtain: ColorRect = $UI/Curtain
 
 var grid: Array = []
 var sunlight: SunLight
@@ -45,22 +58,40 @@ var debris: Debris
 func _ready() -> void:
 	add_to_group("world")
 	camera.add_to_group("camera")
-	grid = generate_map(map_width, map_height, map_seed)
+	if region == "":
+		region = Progress.region
+	Progress.region = region
+	var practice := region == Regions.PRACTICE
+	if practice:
+		grid = generate_map(map_width, map_height, map_seed)
+	else:
+		grid = RegionLayout.make_grid(region, Progress.built)
+		map_width = grid[0].size()
+		map_height = grid.size()
 	ground.tile_set = build_ground_tile_set()
 	water_layer.tile_set = DualGrid.make_tile_set(load("res://art/water.png"))
-	soil_layer.tile_set = DualGrid.make_tile_set(Look.texture("soil"))
+	soil_layer.tile_set = DualGrid.make_tile_set(Look.texture("earth"))
 	path_layer.tile_set = DualGrid.make_tile_set(Look.texture("path"))
 	paint(grid)
 	_start_systems()
-	for p in plan_props(grid, map_seed):
-		add_object(p["kind"], p["pos"])
-	for p in plan_tall_grass(grid, map_seed):
+	for p in plan_props(grid, map_seed) if practice else RegionLayout.plan(region):
+		add_child_for_plan(p)
+	for p in plan_tall_grass(grid, map_seed) if practice else RegionLayout.plan_tall_grass(region, grid):
 		var g := add_object("grass_tall", p["pos"])
 		g.sprite.frame = p["look"]
 		g.sprite.flip_h = p["flip"]
-	for p in plan_test_area(map_width, map_height):
-		add_child_for_plan(p)
-	player.position = map_to_world(spawn_cell(map_width, map_height))
+	if practice:
+		for p in plan_test_area(map_width, map_height):
+			add_child_for_plan(p)
+	var start: Vector2i = spawn_cell(map_width, map_height) if practice else Regions.get_def(region)["start"]
+	player.position = map_to_world(start)
+	_add_map(player.position)
+	if region == Regions.BASE:
+		var base := BaseBuilder.new()
+		base.name = "BaseBuilder"
+		add_child(base)
+		base.setup(self)
+	world_map.travel_asked.connect(travel)
 	var size := Vector2i(map_width, map_height) * TILE_SIZE
 	clouds.position = Vector2.ZERO
 	clouds.size = Vector2(size)
@@ -70,6 +101,69 @@ func _ready() -> void:
 	if player.has_signal("dashed"):
 		player.dashed.connect(_on_player_dashed)
 	player.visual.stepped.connect(_on_player_stepped)
+	_arrive()
+
+
+## The way to other places: a table with the world map in the base, and
+## elsewhere a post that takes you straight home.
+func _add_map(start: Vector2) -> void:
+	var at_base := region == Regions.BASE
+	var at := start + (Vector2(0, -34) if at_base else Vector2(26, -6))
+	add_object("map_table" if at_base else "map_post", at)
+	var spot := Interactable.create("Open the map" if at_base else "Go home", at,
+		32.0 if at_base else 38.0, 34.0 if at_base else 26.0)
+	spot.name = "MapSpot"
+	spot.used.connect(world_map.open if at_base else travel.bind(Regions.BASE))
+	entities.add_child(spot)
+
+
+## Lifts the curtain and says where you are.
+func _arrive() -> void:
+	curtain.visible = true
+	curtain.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_property(curtain, "modulate:a", 0.0, FADE)
+	tw.tween_callback(curtain.hide)
+	var mission := Regions.mission_of(region)
+	var note: String = "%s: %d" % [mission["text"], mission["count"]] if not mission.is_empty() else ""
+	if Progress.is_mission_done(region):
+		note = "Mission done"
+	goals.announce(Regions.get_def(region)["name"], note)
+
+
+const FADE := 0.35
+var _leaving := false
+
+
+## Goes to another place: the picture goes dark, then the new place is built.
+func travel(to: String) -> void:
+	if _leaving or to == region or not Progress.is_open(to):
+		return
+	_leaving = true
+	get_tree().paused = true
+	$UI/TouchControls.release_all()
+	Sound.play("whoosh", -6.0)
+	curtain.visible = true
+	curtain.modulate.a = 0.0
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(curtain, "modulate:a", 1.0, FADE)
+	await tw.finished
+	Progress.region = to
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	left.emit(to)
+	if get_tree().current_scene == self:
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## Shows a changed layout (new paving), and moves plants off it.
+func repaint(new_grid: Array) -> void:
+	grid = new_grid
+	paint(grid)
+	for node in entities.get_children():
+		if node is Prop and PropLibrary.get_def(node.kind).get("plant", false) \
+				and tile_at(Vector2i((node.position / TILE_SIZE).floor())) == Tile.STONE:
+			node.hide()
 
 
 func _on_player_dashed() -> void:
@@ -97,6 +191,9 @@ func _start_systems() -> void:
 	for layer in [ground, water_layer, soil_layer, path_layer]:
 		layer.light_mask = Look.LIT_GROUND
 	sunlight = SunLight.new()
+	var place := Regions.get_def(region)
+	sunlight.sky = place.get("sky", sunlight.sky)
+	sunlight.sun = place.get("sun", sunlight.sun)
 	add_child(sunlight)
 	water_fx = WaterFx.new()
 	add_child(water_fx)
@@ -187,18 +284,19 @@ func add_child_for_plan(p: Dictionary) -> void:
 			entities.add_child(f)
 		"boulder":
 			add_object("rock", p["pos"])
-		"crate", "barrel":
-			add_object(p["kind"], p["pos"])
 		"hush":
 			var e := HushEnemy.new()
 			e.body = p["body"]
 			e.position = p["pos"]
+			e.defeated.connect(Progress.add_defeat)
 			entities.add_child(e)
 		"wind":
 			var z := WindZone.new()
 			z.position = p["pos"]
 			z.area = Rect2(Vector2.ZERO, p["size"])
 			add_child(z)
+		_:
+			add_object(p["kind"], p["pos"])
 
 
 ## Grass in 8 looks, plus a copy of grass that blocks movement (used under
@@ -355,19 +453,27 @@ static func plan_props(g: Array, seed_value: int) -> Array:
 static func plan_tall_grass(g: Array, seed_value: int) -> Array:
 	var h := g.size()
 	var w: int = g[0].size()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value * 104729 + 11
-	var phase := Vector2(rng.randf() * TAU, rng.randf() * TAU)
 	var door := house_cell(w, h)
 	var clear := [Rect2i(door.x - 4, door.y - 6, 8, 8), Rect2i(spawn_cell(w, h) - Vector2i(1, 1), Vector2i(3, 3))]
 	var arena := test_area(w, h)
 	if arena.size != Vector2i.ZERO:
 		clear.append(Rect2i(arena.position + Vector2i(12, 0), Vector2i(3, 3)))
+	clear.append(Rect2i(0, h / 2 - 1, w, 3))
+	return scatter_tall_grass(g, seed_value, clear)
+
+
+## Tall grass anywhere on grass except in the `clear` areas (Rect2i, cells).
+static func scatter_tall_grass(g: Array, seed_value: int, clear: Array) -> Array:
+	var h := g.size()
+	var w: int = g[0].size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 104729 + 11
+	var phase := Vector2(rng.randf() * TAU, rng.randf() * TAU)
 	var out := []
 	for y in h:
 		for x in w:
 			var c := Vector2i(x, y)
-			if g[y][x] != Tile.GRASS or _near_water(g, x, y) or absi(y - h / 2) <= 1:
+			if g[y][x] != Tile.GRASS or _near_water(g, x, y):
 				continue
 			if clear.any(func(r: Rect2i) -> bool: return r.has_point(c)):
 				continue
