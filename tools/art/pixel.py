@@ -45,6 +45,9 @@ PAL = {
     # roof (plum slate)
     "r0": hexc("#2a1a35"), "r1": hexc("#45284d"), "r2": hexc("#633a63"),
     "r3": hexc("#845079"), "r4": hexc("#a86e8f"),
+    # roof (straw yellow)
+    "t0": hexc("#5a3a2a"), "t1": hexc("#7a4f30"), "t2": hexc("#a8722f"),
+    "t3": hexc("#cf9a3c"), "t4": hexc("#ecc562"),
     # plaster
     "c0": hexc("#7d6a73"), "c1": hexc("#a8928c"), "c2": hexc("#cdb7a2"),
     "c3": hexc("#eadbbf"),

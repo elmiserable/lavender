@@ -13,6 +13,8 @@ extends Control
 ##   DASH - dash
 ##   USE - only there while something in front of you can be used (the map
 ##         table, a building spot)
+##   BUILD - only in the base: opens building mode (see BuildMode, which has
+##         its own buttons)
 ##   FPS - small, in the top right corner: shows how fast the game runs
 ## They press the same actions as the keyboard/gamepad, so the player code
 ## doesn't care where input comes from. Hidden on computers without a
@@ -25,6 +27,7 @@ const SMALL_ATTACK_RADIUS := 22.0
 const DASH_RADIUS := 22.0
 const STANCE_RADIUS := 15.0
 const USE_RADIUS := 24.0
+const BUILD_RADIUS := 22.0
 const SPEED_RADIUS := 12.0
 ## Drags shorter than this count as a tap.
 const AIM_DEADZONE := 10.0
@@ -37,6 +40,7 @@ var _stick_offset := Vector2.ZERO
 var _dash_finger := -1
 var _speed_finger := -1
 var _use_finger := -1
+var _build_finger := -1
 ## The finger on an attack button, which button, and how far it dragged.
 var _attack_finger := -1
 var _attack_slot := ""
@@ -89,10 +93,18 @@ func can_use() -> bool:
 		and player.in_reach.can_use()
 
 
+func build_center() -> Vector2:
+	return Vector2(36.0, 84.0)
+
+
+func can_build() -> bool:
+	return get_tree().get_first_node_in_group("base_builder") != null
+
+
 ## Lets go of everything, for when a menu covers the buttons: the fingers
 ## would lift without this overlay hearing about it.
 func release_all() -> void:
-	for finger in [_stick_finger, _speed_finger, _dash_finger, _use_finger]:
+	for finger in [_stick_finger, _speed_finger, _dash_finger, _use_finger, _build_finger]:
 		if finger != -1:
 			touch_up(finger)
 	_attack_finger = -1
@@ -131,6 +143,11 @@ func touch_down(index: int, pos: Vector2) -> void:
 	if pos.distance_to(speed_center()) < SPEED_RADIUS * 1.5:
 		_speed_finger = index
 		Input.action_press("speed_readout")
+		return
+	if can_build() and pos.distance_to(build_center()) < BUILD_RADIUS * 1.25:
+		_build_finger = index
+		Input.action_press("build")
+		queue_redraw()
 		return
 	if can_use() and pos.distance_to(use_center()) < USE_RADIUS * 1.25:
 		_use_finger = index
@@ -185,6 +202,9 @@ func touch_up(index: int) -> void:
 	elif index == _use_finger:
 		_use_finger = -1
 		Input.action_release("interact")
+	elif index == _build_finger:
+		_build_finger = -1
+		Input.action_release("build")
 	elif index == _dash_finger:
 		_dash_finger = -1
 		Input.action_release("dash")
@@ -272,6 +292,12 @@ func _draw() -> void:
 		draw_circle(uc, USE_RADIUS, Color(1.0, 0.89, 0.63, 0.85 if _use_finger != -1 else 0.6))
 		draw_arc(uc, USE_RADIUS, 0, TAU, 32, Color.WHITE, 2.0)
 		draw_string(font, uc + Vector2(-24, 5), "USE", HORIZONTAL_ALIGNMENT_CENTER, 48, 13, Color(0.13, 0.09, 0.18))
+
+	if can_build():
+		var bc := build_center()
+		draw_circle(bc, BUILD_RADIUS, Color(0.4, 0.66, 0.32, 0.85 if _build_finger != -1 else 0.55))
+		draw_arc(bc, BUILD_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.6), 1.5)
+		draw_string(font, bc + Vector2(-22, 4), "BUILD", HORIZONTAL_ALIGNMENT_CENTER, 44, 10, Color.WHITE)
 
 	draw_circle(speed_center(), SPEED_RADIUS, Color(0, 0, 0, 0.25))
 	draw_string(font, speed_center() + Vector2(-15, 3), "FPS",

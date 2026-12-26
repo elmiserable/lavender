@@ -57,24 +57,19 @@ func _build(def: Dictionary) -> void:
 	if sway > 0.0 and not plant:
 		add_to_group("rustlers")
 
-	var box := Rect2()
-	if def.has("solid"):
-		var s: Array = def["solid"]
-		box = Rect2(-s[0] / 2.0, -s[1], s[0], s[1])
-	elif def.has("solid_rect"):
-		var r: Array = def["solid_rect"]
-		box = Rect2(r[0], r[1], r[2], r[3])
-	if box.size != Vector2.ZERO:
+	var boxes := PropLibrary.boxes(kind)
+	if not boxes.is_empty():
 		var body := StaticBody2D.new()
 		body.name = "Body"
-		var shape := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = box.size
-		shape.shape = rect
-		shape.position = box.get_center()
-		body.add_child(shape)
+		for box in boxes:
+			var shape := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = box.size
+			shape.shape = rect
+			shape.position = box.get_center()
+			body.add_child(shape)
+			Look.block_light(self, box.size, box.get_center())
 		add_child(body)
-		Look.block_light(self, box.size, box.get_center())
 
 	if def.has("fade"):
 		var f: Array = def["fade"]

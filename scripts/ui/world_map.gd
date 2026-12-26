@@ -43,8 +43,7 @@ func open() -> void:
 	_closing = false
 	_sure = false
 	# Start on the place you need next.
-	var b := Progress.next_building()
-	selected = entries.find(Buildings.DATA[b]["person"]) if b != "" else 0
+	selected = maxi(0, entries.find(Progress.next_trip()))
 	Engine.time_scale = 1.0
 	get_tree().paused = true
 	_show_touch_controls(false)
@@ -250,11 +249,11 @@ func _draw_details(font: Font, at: Vector2) -> void:
 static func details(id: String) -> PackedStringArray:
 	if id == START_OVER:
 		return PackedStringArray(["Start over",
-			"Your resources, people and buildings are gone for good. This can't be undone."])
+			"Your resources, your people and all you built are gone for good. This can't be undone."])
 	var def := Regions.get_def(id)
 	var out := PackedStringArray([def["name"], def["about"]])
 	if not Progress.is_open(id):
-		out.append("Opens when you build the %s." % str(Buildings.DATA[def["needs"]]["name"]).to_lower())
+		out.append(def["closed"])
 	if def.get("resource", "") != "":
 		out.append("Gives: %s" % def["resource"])
 	if Regions.has_person(id):

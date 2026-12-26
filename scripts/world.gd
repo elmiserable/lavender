@@ -45,6 +45,7 @@ const TILE_SIZE := 16
 @onready var clouds: ColorRect = $Clouds
 @onready var goals: GoalPanel = $UI/Goals
 @onready var world_map: WorldMap = $UI/WorldMap
+@onready var build_mode: BuildMode = $UI/BuildMode
 @onready var curtain: ColorRect = $UI/Curtain
 
 var grid: Array = []
@@ -65,7 +66,7 @@ func _ready() -> void:
 	if practice:
 		grid = generate_map(map_width, map_height, map_seed)
 	else:
-		grid = RegionLayout.make_grid(region, Progress.built)
+		grid = RegionLayout.make_grid(region, Progress.paving)
 		map_width = grid[0].size()
 		map_height = grid.size()
 	ground.tile_set = build_ground_tile_set()
@@ -91,6 +92,7 @@ func _ready() -> void:
 		base.name = "BaseBuilder"
 		add_child(base)
 		base.setup(self)
+		build_mode.builder = base
 	world_map.travel_asked.connect(travel)
 	var size := Vector2i(map_width, map_height) * TILE_SIZE
 	clouds.position = Vector2.ZERO
@@ -108,7 +110,7 @@ func _ready() -> void:
 ## elsewhere a post that takes you straight home.
 func _add_map(start: Vector2) -> void:
 	var at_base := region == Regions.BASE
-	var at := start + (Vector2(0, -34) if at_base else Vector2(26, -6))
+	var at := Placement.table_at() if at_base else start + Vector2(26, -6)
 	add_object("map_table" if at_base else "map_post", at)
 	var spot := Interactable.create("Open the map" if at_base else "Go home", at,
 		32.0 if at_base else 38.0, 34.0 if at_base else 26.0)
@@ -153,14 +155,10 @@ func travel(to: String) -> void:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
-## Shows a changed layout (new paving), and moves plants off it.
-func repaint(new_grid: Array) -> void:
-	grid = new_grid
-	paint(grid)
-	for node in entities.get_children():
-		if node is Prop and PropLibrary.get_def(node.kind).get("plant", false) \
-				and tile_at(Vector2i((node.position / TILE_SIZE).floor())) == Tile.STONE:
-			node.hide()
+## Changes what one cell is, and how it looks.
+func set_tile(cell: Vector2i, tile: Tile) -> void:
+	grid[cell.y][cell.x] = tile
+	DualGrid.paint_around(path_layer, grid, Tile.STONE, cell)
 
 
 func _on_player_dashed() -> void:
