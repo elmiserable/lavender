@@ -49,7 +49,7 @@ func _on_person_found(_region: String) -> void:
 
 
 ## One line that says what to do next.
-static func goal_text() -> String:
+static func goal_text(in_building_mode := false) -> String:
 	if Progress.region != Regions.BASE:
 		if not Regions.has_person(Progress.region):
 			return ""
@@ -68,13 +68,13 @@ static func goal_text() -> String:
 			all - tree.get_nodes_in_group("guards").size(), all]
 	var step := Progress.next_step()
 	if step.is_empty():
-		return "Make it yours: build with %s" % GameInput.build_button()
+		return "Make it yours" + ("" if in_building_mode else ": build with %s" % GameInput.build_button())
 	if step["person"] != "" and not Progress.has_found(step["person"]):
 		return "Next: use the map to go to the %s" % Regions.get_def(step["person"])["name"]
 	var missing := Progress.lacks(step["cost"])
 	if not missing.is_empty():
 		return "Next: %s to %s" % [Placeables.list_text(missing), step["goal"]]
-	return "Next: %s (press %s)" % [step["goal"], GameInput.build_button()]
+	return "Next: %s%s" % [step["goal"], "" if in_building_mode else " (press %s)" % GameInput.build_button()]
 
 
 func _process(delta: float) -> void:
@@ -94,7 +94,7 @@ func _draw() -> void:
 		x -= 27.0
 		draw_texture_rect(ICONS[r], Rect2(x, 6, 24, 20), false)
 		x -= 12.0
-	var goal := goal_text()
+	var goal := goal_text(building)
 	var w := font.get_string_size(goal, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	_text(font, Vector2(size.x - 44.0 - w, 38), goal, 10, Color(1.0, 0.89, 0.63))
 	if not building:

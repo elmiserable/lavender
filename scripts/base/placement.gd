@@ -55,29 +55,30 @@ static func door_of(at: Vector2) -> Vector2:
 	return at + Vector2(0, 12)
 
 
-## What a thing would block, with the rails to the fences next to it.
-static func solids(kind: String, at: Vector2, others: Array) -> Array[Rect2]:
+## Where the fences are: position -> true. Leaves out `skip`.
+static func fences_of(placed: Array, skip: Placed = null) -> Dictionary:
+	var out := {}
+	for p: Placed in placed:
+		if p.kind == "fence" and p != skip:
+			out[p.at] = true
+	return out
+
+
+## What a thing would block. `fences` (see fences_of) are for the rails
+## between a fence and the ones right next to it.
+static func solids(kind: String, at: Vector2, fences := {}) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for box in PropLibrary.boxes(Placeables.prop_of(kind)):
 		out.append(Rect2(box.position + at, box.size))
-	if kind == "fence":
-		for other: Placed in others:
-			if other.kind != "fence":
-				continue
-			var rail := ""
-			var from := at
-			match other.at - at:
-				Vector2(16, 0): rail = "fence_h"
-				Vector2(0, -16): rail = "fence_v"
-				Vector2(-16, 0):
-					rail = "fence_h"
-					from = other.at
-				Vector2(0, 16):
-					rail = "fence_v"
-					from = other.at
-			if rail != "":
-				var box := PropLibrary.boxes(rail)[0]
-				out.append(Rect2(box.position + from, box.size))
+	if kind == "fence" and not fences.is_empty():
+		var right := PropLibrary.boxes("fence_h")[0]
+		var up := PropLibrary.boxes("fence_v")[0]
+		for from: Vector2 in [at, at - Vector2(16, 0)]:
+			if fences.has(at + Vector2(16, 0) if from == at else from):
+				out.append(Rect2(right.position + from, right.size))
+		for from: Vector2 in [at, at + Vector2(0, 16)]:
+			if fences.has(at - Vector2(0, 16) if from == at else from):
+				out.append(Rect2(up.position + from, up.size))
 	return out
 
 
@@ -87,7 +88,7 @@ func problem(kind: String, at: Vector2, skip: Placed = null) -> String:
 	if kind == Placeables.PAVING:
 		return "Still forest" if not area.has_point(at) else "That's in the water" if _is_water(at) else ""
 	var others := _placed.filter(func(p: Placed) -> bool: return p != skip)
-	var mine := solids(kind, at, others)
+	var mine := solids(kind, at, fences_of(others))
 	for r in mine:
 		if not area.encloses(r):
 			return "Still forest"
@@ -102,7 +103,7 @@ func problem(kind: String, at: Vector2, skip: Placed = null) -> String:
 	for other: Placed in others:
 		if other.at.distance_squared_to(at) > 160.0 * 160.0:
 			continue
-		for theirs in solids(other.kind, other.at, []):
+		for theirs in solids(other.kind, other.at):
 			# Rails end at the next post, so between fences only posts count.
 			for r in mine.slice(0, 1) if kind == "fence" and other.kind == "fence" else mine:
 				if r.intersects(theirs):
@@ -168,7 +169,7 @@ func _blocked_without(skip: Placed) -> PackedByteArray:
 	if not _blocked.has(skip):
 		var b := _land_blocked.duplicate()
 		var others := _placed.filter(func(p: Placed) -> bool: return p != skip)
-		var fences := others.filter(func(p: Placed) -> bool: return p.kind == "fence")
+		var fences := fences_of(others)
 		for p: Placed in others:
 			for r in solids(p.kind, p.at, fences):
 				_mark(b, r)

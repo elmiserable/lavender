@@ -48,7 +48,7 @@ func _draw() -> void:
 		draw_rect(tile, Color(c, 0.4))
 		draw_rect(tile, c, false, 1.0)
 		return
-	for r in Placement.solids(kind, at, []):
+	for r in Placement.solids(kind, at):
 		draw_rect(r.grow(1.0), Color(c, 0.35))
 	_picture(kind, at, Color(c, 0.75))
 

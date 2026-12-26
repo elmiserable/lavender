@@ -10,9 +10,9 @@ const World := preload("res://scripts/world.gd")
 ##   area - the open land, in cells
 ##   cost - what clearing up to this size takes
 const SIZES := [
-	{"id": "clearing", "name": "Clearing", "area": Rect2i(13, 6, 18, 14), "cost": {}},
+	{"id": "clearing", "name": "Clearing", "area": Rect2i(13, 6, 18, 15), "cost": {}},
 	{"id": "village", "name": "Village", "area": Rect2i(7, 4, 29, 19), "cost": {"wood": 12, "stone": 12}},
-	{"id": "city", "name": "City", "area": Rect2i(3, 3, 40, 24), "cost": {"stone": 18, "clay": 12, "metal": 12}},
+	{"id": "city", "name": "City", "area": Rect2i(3, 3, 42, 25), "cost": {"stone": 18, "clay": 12, "metal": 12}},
 ]
 ## What stood here before you: [kind, where its feet are].
 const RUINS := [
@@ -64,9 +64,9 @@ static func plan_trees(g: Array, land: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Regions.get_def(Regions.BASE)["seed"]
 	var open := area_px(land)
-	# A tree's foot stays a little further off below, where its crown hangs
-	# over the open land.
-	open = Rect2(open.position - Vector2(6, 2), open.size + Vector2(12, 18))
+	# Trees stay further off below, or their crowns would hide what you build
+	# at the edge.
+	open = Rect2(open.position - Vector2(6, 2), open.size + Vector2(12, 36))
 	var size := Vector2(g[0].size(), g.size()) * World.TILE_SIZE
 	var out := []
 	var y := 14.0
@@ -80,7 +80,7 @@ static func plan_trees(g: Array, land: int) -> Array:
 			x += TREE_GAP.x
 			var cell := Vector2i((at / World.TILE_SIZE).floor())
 			if open.has_point(at) or cell.y >= g.size() or cell.x < 0 or cell.x >= g[0].size() \
-					or g[cell.y][cell.x] == World.Tile.WATER or World._near_water(g, cell.x, cell.y):
+					or g[cell.y][cell.x] == World.Tile.WATER:
 				continue
 			if RUINS.any(func(r: Array) -> bool: return absf(r[1].x - at.x) < 60.0 and absf(r[1].y - at.y) < 14.0):
 				continue

@@ -165,7 +165,7 @@ func seat_people() -> void:
 		var near: Vector2 = Placement.table_at() + [Vector2(-40, 26), Vector2(44, 22), Vector2(-52, 50)][i % 3]
 		for p in Progress.placed:
 			if Placeables.get_def(p.kind).get("person", "") == id:
-				near = Placement.door_of(p.at) + Vector2(32, 0)
+				near = Placement.door_of(p.at) + Vector2(-32, 0)  # out of its shadow
 		var at := rules().free_spot(near, spots)
 		spots.append(at)
 		if not _people.has(id):
@@ -180,9 +180,10 @@ func seat_people() -> void:
 ## Nobody gets stuck in a wall that went up around them.
 func free_player() -> void:
 	var at: Vector2 = world.player.global_position
+	var fences := Placement.fences_of(Progress.placed)
 	for p in Progress.placed:
 		if p.at.distance_to(at) < 160.0:
-			for r in Placement.solids(p.kind, p.at, Progress.placed):
+			for r in Placement.solids(p.kind, p.at, fences):
 				if r.grow(4.5).has_point(at):
 					world.player.global_position = rules().free_spot(at)
 					world.player.reset_physics_interpolation()
@@ -230,7 +231,7 @@ func _remove_nodes(thing: Placed) -> void:
 func _tidy_plants() -> void:
 	var covered: Array[Rect2] = [Rect2(Placement.table_at() - Vector2(17, 12), Vector2(34, 16))]
 	for p in Progress.placed:
-		for r in Placement.solids(p.kind, p.at, []):
+		for r in Placement.solids(p.kind, p.at):
 			covered.append(r.grow_individual(2, 0, 2, 4))
 	for cell: Vector2i in _plants:
 		var paved := world.tile_at(cell) == World.Tile.STONE

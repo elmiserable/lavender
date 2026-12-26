@@ -65,6 +65,7 @@ var _dragging := false
 var _painted := Vector2.INF
 var _asked := []
 var _shake := 0.0
+var _icons := {}
 
 
 func _ready() -> void:
@@ -563,7 +564,8 @@ func _draw_icon(which: String, box: Rect2, c: Color) -> void:
 			Rect2(48, 48, 16, 16), c)
 		return
 	var prop := "tree_pine" if which == LAND else "fence_h" if which == "fence" else Placeables.prop_of(which)
-	var picture: Texture2D = load("res://art/%s.png" % PropLibrary.get_def(prop)["tex"])
+	# Kept, or a picture nothing else uses would be gone before it is drawn.
+	var picture: Texture2D = _icons.get_or_add(prop, load("res://art/%s.png" % PropLibrary.get_def(prop)["tex"]))
 	var fit := minf(2.0, minf(box.size.x / picture.get_width(), box.size.y / picture.get_height()))
 	var s := picture.get_size() * fit
 	draw_texture_rect(picture, Rect2(box.get_center() - s / 2.0, s), false, c)
