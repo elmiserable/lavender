@@ -54,6 +54,8 @@ func _draw() -> void:
 			status = "No %s close by: attacks fizzle" % Elements.NAMES[e].to_lower()
 	_shadow_text(font, Vector2(8, 30), status, 9, Color.WHITE)
 	_shadow_text(font, Vector2(8, 41), HINTS[GameInput.aim_mode], 8, Color(1, 1, 1, 0.7))
+	if get_tree().get_first_node_in_group("base_builder") and GameInput.aim_mode != GameInput.AimMode.TOUCH:
+		_shadow_text(font, Vector2(8, 52), "Build: %s" % GameInput.build_button(), 8, Color(1, 1, 1, 0.7))
 
 
 func _shadow_text(font: Font, pos: Vector2, text: String, fs: int, c: Color) -> void:

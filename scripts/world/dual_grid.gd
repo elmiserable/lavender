@@ -44,14 +44,26 @@ static func paint(layer: TileMapLayer, grid: Array, kind: int) -> void:
 	var w: int = grid[0].size()
 	for y in h + 1:
 		for x in w + 1:
-			var tl := _is(grid, x - 1, y - 1, kind, w, h)
-			var tr := _is(grid, x, y - 1, kind, w, h)
-			var bl := _is(grid, x - 1, y, kind, w, h)
-			var br := _is(grid, x, y, kind, w, h)
-			if not (tl or tr or bl or br):
-				continue
-			var vh := (x * 7 + y * 13 + (x * y) % 5) % 9
-			layer.set_cell(Vector2i(x, y), 0, corner_tile(tl, tr, bl, br, vh))
+			_paint_corner(layer, grid, kind, x, y, w, h)
+
+
+## Repaints only the four corners of one cell that changed.
+static func paint_around(layer: TileMapLayer, grid: Array, kind: int, cell: Vector2i) -> void:
+	for y in [cell.y, cell.y + 1]:
+		for x in [cell.x, cell.x + 1]:
+			_paint_corner(layer, grid, kind, x, y, grid[0].size(), grid.size())
+
+
+static func _paint_corner(layer: TileMapLayer, grid: Array, kind: int, x: int, y: int, w: int, h: int) -> void:
+	var tl := _is(grid, x - 1, y - 1, kind, w, h)
+	var tr := _is(grid, x, y - 1, kind, w, h)
+	var bl := _is(grid, x - 1, y, kind, w, h)
+	var br := _is(grid, x, y, kind, w, h)
+	if not (tl or tr or bl or br):
+		layer.erase_cell(Vector2i(x, y))
+		return
+	var vh := (x * 7 + y * 13 + (x * y) % 5) % 9
+	layer.set_cell(Vector2i(x, y), 0, corner_tile(tl, tr, bl, br, vh))
 
 
 static func _is(grid: Array, x: int, y: int, kind: int, w: int, h: int) -> bool:

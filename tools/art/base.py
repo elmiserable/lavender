@@ -1,9 +1,10 @@
-"""Pictures for the base and the trips: the map table, the map post, empty
-building plots, the buildings, piles of logs and stone, everything
+"""Pictures for the base and the trips: the map table, the map post, the
+buildings, ruins and decorations, piles of logs and stone, everything
 else you gather, and the world map."""
 
 import math
 import os
+import random
 
 import numpy as np
 
@@ -49,43 +50,6 @@ def map_post():
     rect(img, 1, 3, 25, 18, "k3")
     rect(img, 1, 3, 25, 4, "k5")
     map_paper(img, 3, 5, 20, 11)
-    return outline(img)
-
-
-def plot():
-    """Where a building will stand: bare earth edged with stones."""
-    W, H = 96, 34
-    img = canvas(W, H)
-    n = value_noise(W, H, 4, 77)
-    for y in range(2, H - 2):
-        for x in range(2, W - 2):
-            v = n[y, x] + (_hash(x, y, 5) - 0.5) * 0.3
-            img[y, x] = PAL["d2"] if v < 0.35 else PAL["d3"] if v < 0.72 else PAL["d4"]
-    for x in range(1, W - 7, 7):
-        for y in (0, H - 7):
-            for yy in range(6):
-                for xx in range(6):
-                    if (xx in (0, 5)) and (yy in (0, 5)):
-                        continue
-                    img[y + yy, x + xx] = PAL["s4" if yy == 0 else "s3" if yy < 4 else "s1"]
-    for y in range(6, H - 8, 6):
-        for x in (1, W - 7):
-            for yy in range(5):
-                for xx in range(6):
-                    img[y + yy, x + xx] = PAL["s4" if yy == 0 else "s3" if yy < 3 else "s1"]
-    return img
-
-
-def plot_sign():
-    img = canvas(18, 20)
-    rect(img, 8, 10, 11, 19, "k2")
-    rect(img, 1, 2, 17, 12, "k4")
-    rect(img, 1, 11, 17, 12, "k2")
-    # A little house painted on the board.
-    for i in range(4):
-        img[3 + i, 8 - i:10 + i] = PAL["r3"]
-    rect(img, 6, 7, 12, 10, "c3")
-    img[8:10, 8:10] = PAL["k1"]
     return outline(img)
 
 
@@ -157,6 +121,97 @@ def building(W, wall_h, roof_h, walls, roof, doors=1, windows=2, floors=1, seed=
     rect(img, cx, 0, cx + 9, 14, "s2")
     rect(img, cx, 0, cx + 3, 14, "s3")
     rect(img, cx - 1, 0, cx + 10, 3, "s4")
+    return outline(img)
+
+
+def sign_board(img, x0, y0):
+    """The sign over the decoration maker's door: a bench."""
+    board = canvas(17, 17)
+    rect(board, 1, 1, 16, 15, "k4")
+    rect(board, 1, 1, 16, 2, "k5")
+    rect(board, 1, 13, 16, 15, "k2")
+    rect(board, 3, 5, 14, 9, "ink")
+    rect(board, 4, 6, 13, 8, "k5")
+    for x in (4, 12):
+        rect(board, x, 9, x + 1, 13, "ink")
+    paste(img, outline(board), x0, y0)
+    return img
+
+
+def decoration_maker():
+    img = building(84, 42, 44, "wood", ("t0", "t1", "t2", "t3", "t4"))
+    return sign_board(img, 34, 34)
+
+
+def ruin(W, H, seed, door=True):
+    """What is left of a wall: a jagged top, moss, and maybe a doorway."""
+    r = random.Random(seed)
+    img = canvas(W, H)
+    moss = value_noise(W, H, 12, seed)
+    tops, level = [], H * 0.5
+    for _ in range(0, W, 5):
+        level = max(9, min(H - 3, level + r.randint(-7, 7)))
+        tops += [int(level // 5 * 5)] * 5
+    green = {"s1": "l1", "s2": "l2", "s3": "l3", "s4": "l3", "s5": "l4"}
+    for x in range(2, W - 2):
+        for y in range(H - tops[x], H - 1):
+            row = y // 5
+            joint = y % 5 == 4 or (x + (row % 2) * 5) % 10 == 0
+            c = "s1" if joint else ["s2", "s3", "s3", "s4"][int(_hash((x + (row % 2) * 5) // 10, row, seed) * 4)]
+            if y - (H - tops[x]) < 2:
+                c = "s3" if joint else "s5"
+            img[y, x] = PAL[green[c] if moss[y, x] > 0.62 else c]
+    if door:
+        img[max(0, H - 26):H - 1, W // 2 - 8:W // 2 + 8] = 0
+    return outline(img)
+
+
+def pillar(H, seed):
+    img = canvas(16, H)
+    for x, c in zip(range(4, 12), ("s4", "s5", "s4", "s3", "s3", "s2", "s2", "s1")):
+        img[4:H - 5, x] = PAL[c]
+    rect(img, 2, H - 6, 14, H - 1, "s2")
+    rect(img, 2, H - 6, 14, H - 5, "s4")
+    r = random.Random(seed)
+    for x in range(4, 12):                              # broken off at the top
+        img[4:4 + r.randint(0, 5), x] = 0
+    for y in range(H // 2, H - 2):                      # ivy
+        if r.random() < 0.6:
+            img[y, 3 + r.randint(0, 3)] = PAL["l3"]
+    return outline(img)
+
+
+def bench():
+    img = canvas(30, 16)
+    rect(img, 2, 2, 28, 5, "k4")
+    rect(img, 1, 7, 29, 11, "k5")
+    rect(img, 1, 10, 29, 11, "k3")
+    for x in (3, 25):
+        rect(img, x, 11, x + 2, 15, "k2")
+    return outline(img)
+
+
+def statue():
+    """A plain standing figure on a block, worn by the weather."""
+    img = canvas(22, 44)
+    rect(img, 2, 32, 20, 43, "s3")
+    rect(img, 1, 32, 21, 34, "s5")
+    rect(img, 1, 41, 21, 43, "s2")
+    for y in range(13, 32):                             # a long robe
+        half = 4 + (y - 13) // 7
+        for x in range(11 - half, 11 + half):
+            t = (x - 11 + half) / (2 * half)
+            img[y, x] = PAL["s5" if t < 0.25 else "s4" if t < 0.6 else "s3" if t < 0.8 else "s2"]
+    for x in (9, 12):                                   # folds
+        img[21:32, x] = PAL["s2"]
+    for y in range(4, 13):                              # the head
+        for x in range(6, 16):
+            if ((x - 10.6) / 4) ** 2 + ((y - 8) / 4.4) ** 2 < 1:
+                img[y, x] = PAL["s5" if x < 9 else "s4" if x < 13 else "s2"]
+    rect(img, 7, 18, 14, 20, "s5")                      # folded hands
+    rect(img, 7, 20, 14, 21, "s2")
+    for x, y in ((3, 36), (4, 37), (3, 38), (8, 29), (7, 30), (15, 40), (16, 39)):
+        img[y, x] = PAL["l3"]
     return outline(img)
 
 
@@ -447,14 +502,13 @@ def world_map(W=176, H=112):
 
 
 def build(out_dir):
-    plum = ("r0", "r1", "r2", "r3", "r4")
-    teal = ("ink", "teal0", "teal1", "teal2", "teal3")
-    brick = ("d0", "d1", "red0", "red", "d5")
     pictures = {
-        "map_table": map_table(), "map_post": map_post(), "plot": plot(), "plot_sign": plot_sign(),
-        "house_wood": building(76, 44, 42, "wood", teal, seed=1),
-        "house_stone": building(92, 46, 46, "stone", plum, seed=2),
-        "house_big": building(96, 76, 44, "plaster", brick, floors=2, seed=3),
+        "map_table": map_table(), "map_post": map_post(),
+        "decoration_maker": decoration_maker(), "bench": bench(), "statue": statue(),
+        "ruin1": ruin(96, 46, 3), "ruin2": ruin(110, 56, 11), "ruin3": ruin(70, 34, 5, door=False),
+        "ruin4": ruin(60, 30, 21, door=False), "ruin5": ruin(60, 40, 31), "ruin6": ruin(80, 44, 41),
+        "ruin7": ruin(54, 28, 14, door=False),
+        "pillar1": pillar(40, 422), "pillar2": pillar(30, 606), "pillar3": pillar(22, 394),
         "logs": logs(), "stones": stones(), "wood_icon": wood_icon(), "stone_icon": stone_icon(),
         "world_map": world_map(),
         "dead_tree": frames(dead_tree, 40, 58), "rock_face": frames(rock_face, 42, 36),
