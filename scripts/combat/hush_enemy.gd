@@ -80,7 +80,7 @@ func _init() -> void:
 	sprite.centered = false
 	sprite.offset = Vector2(-14, -29)
 	add_child(sprite)
-	Look.cast_shadow(self, sprite)
+	Look.cast_shadow(self, sprite).steady = true
 	Look.reflect(self, sprite)
 	Look.block_light(self, Vector2(10, 5), Vector2(0, -2))
 	afflictions = Afflictions.new()

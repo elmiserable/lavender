@@ -16,6 +16,8 @@ var sway := 0.0:
 	set(value):
 		sway = value
 		self_modulate.g = value
+## For things whose outline never holds still: the shadow keeps one shape.
+var steady := false
 var _shown: Texture2D
 
 
@@ -36,7 +38,10 @@ func copy_source() -> void:
 		centered = source.centered
 		offset = source.offset
 		_widen_reach()
-	frame = source.frame
+	if steady:
+		frame_coords = Vector2i(0, source.frame_coords.y)
+	else:
+		frame = source.frame
 	flip_h = source.flip_h
 	visible = source.visible
 

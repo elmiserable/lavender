@@ -3,8 +3,8 @@ extends Node2D
 ## The daylight: a cool light everywhere, the warm sun on top, and the shade
 ## map that says where the sun doesn't reach.
 ##
-## The shade map is a second, tiny view of the same world, one pixel per art
-## pixel. It only sees shadows: every tree's, person's and cloud's. The
+## The shade map is a second, small view of the same world, DETAIL pixels per
+## art pixel. It only sees shadows: every tree's, person's and cloud's. The
 ## ground, people and trees look up "am I in shade?" in it (see
 ## shaders/lighting.gdshaderinc). That way shadows never add up to black
 ## where they overlap, whoever walks under a tree goes dark, and it costs
@@ -21,6 +21,11 @@ extends Node2D
 @export var wind := Vector2(1.0, 0.35)
 
 const MARGIN := 6
+## Shade map pixels per art pixel. With 1, shadows visibly jump along.
+const DETAIL := 2
+## The map grows in steps this big (art pixels) and never shrinks. Changing
+## its size makes a new picture, which must not happen while the view moves.
+const SIZE_STEP := 32
 
 var shade_map: SubViewport
 var _modulate: CanvasModulate
@@ -43,9 +48,9 @@ func _ready() -> void:
 	shade_map.transparent_bg = true
 	shade_map.disable_3d = true
 	shade_map.gui_disable_input = true
-	shade_map.snap_2d_transforms_to_pixel = true
+	shade_map.snap_2d_transforms_to_pixel = false
 	shade_map.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	shade_map.size = Vector2i(256, 144)
+	shade_map.size = Vector2i(256, 160) * DETAIL
 	add_child(shade_map)
 	get_viewport().canvas_cull_mask &= ~Look.LAYER_SHADE
 	RenderingServer.global_shader_parameter_set("shade_map", shade_map.get_texture())
@@ -73,9 +78,16 @@ func _aim_shade_map() -> void:
 	var to_world := get_viewport().canvas_transform.affine_inverse()
 	var seen := to_world * get_viewport().get_visible_rect()
 	var from := Vector2i(seen.position.floor()) - Vector2i.ONE * MARGIN
-	var want := Vector2i(seen.size.ceil()) + Vector2i.ONE * (MARGIN * 2)
-	if shade_map.size != want:
-		shade_map.size = want
-	shade_map.canvas_transform = Transform2D(0.0, -Vector2(from))
+	var area := map_area(seen.size, shade_map.size / DETAIL)
+	if shade_map.size != area * DETAIL:
+		shade_map.size = area * DETAIL
+	shade_map.canvas_transform = Transform2D(0.0, Vector2.ONE * DETAIL, 0.0, -Vector2(from) * DETAIL)
 	RenderingServer.global_shader_parameter_set("shade_area",
-		Vector4(from.x, from.y, want.x, want.y))
+		Vector4(from.x, from.y, area.x, area.y))
+
+
+## How much of the world the map should cover, in art pixels, for a view of
+## size `seen` when it covers `now` already.
+static func map_area(seen: Vector2, now: Vector2i) -> Vector2i:
+	var need := (seen + Vector2.ONE * (MARGIN * 2 + 1)) / SIZE_STEP
+	return Vector2i(need.ceil()).max(now / SIZE_STEP) * SIZE_STEP

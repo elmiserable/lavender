@@ -157,9 +157,9 @@ func _update_shadow(delta: float) -> void:
 		return
 	_ground.energy = energy * lerpf(1.0, GROUND_BOOST, _shadow)
 	_ground.shadow_color = Color(0, 0, 0, SHADOW_DARKNESS * _shadow)
-	# The flames dance a little, and so do the shadows. The light slides down
-	# to the ground as the shadows appear.
-	_ground.position = _foot * _shadow + Vector2(sin(_t * 7.0) * 0.6, sin(_t * 9.1) * 0.5) * flicker / 0.3
+	# The light slides down to the ground as the shadows appear. It holds
+	# still there: shadows that dance with the flames are tiring to look at.
+	_ground.position = _foot * _shadow
 
 
 func _enter_tree() -> void:
@@ -178,7 +178,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var e := _full_energy
 	if flicker > 0.0:
-		e *= 1.0 + flicker * (sin(_t * 11.0) * 0.5 + sin(_t * 17.3) * 0.35 + sin(_t * 29.0) * 0.15)
+		e *= 1.0 + flicker * (sin(_t * 2.3) * 0.6 + sin(_t * 3.7) * 0.4)
 	if life >= 0.0:
 		life -= delta
 		if life <= 0.0:

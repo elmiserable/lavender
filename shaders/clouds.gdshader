@@ -15,7 +15,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = (floor(world) - drift * TIME) * 0.012;
+	vec2 p = (world - drift * TIME) * 0.012;
 	float n = noise(p) * 0.6 + noise(p * 2.3 + 7.0) * 0.3 + noise(p * 5.1) * 0.1;
 	float a = smoothstep(0.56, 0.62, n) * 0.6 + smoothstep(0.62, 0.7, n) * 0.4;
 	COLOR = vec4(1.0, 0.0, 0.0, a * strength);

@@ -336,6 +336,40 @@ func test_burning_things_and_fire_bolts_are_fires_but_water_isnt():
 			assert_eq(g.is_fire, e == Elements.FIRE)
 
 
+# --- Shadows that hold still ---
+
+func test_shade_map_keeps_its_size_while_the_view_changes():
+	var size := SunLight.map_area(Vector2(213.3, 120.0), Vector2i.ZERO)
+	assert_gt(size.x, 213)
+	assert_eq(SunLight.map_area(Vector2(213.4, 120.0001), size), size, "rounding doesn't change it")
+	assert_eq(SunLight.map_area(Vector2(150, 90), size), size, "zooming in keeps it")
+	assert_gt(SunLight.map_area(Vector2(400, 225), size).x, 400, "zooming out makes it bigger")
+
+
+func test_hush_shadow_keeps_one_shape():
+	var h := HushEnemy.new()
+	h.body = 1
+	add_child_autofree(h)
+	var shadow: SunShadow = h.get_node("SunShadow")
+	for i in 6:
+		h._show_new_frame()
+		shadow.copy_source()
+		assert_eq(shadow.frame_coords, Vector2i(0, 1))
+
+
+func test_campfire_glow_is_gentle_and_its_shadows_hold_still():
+	var c := Campfire.new()
+	add_child_autofree(c)
+	var at := c._ground_light.position
+	var before := -1.0
+	for i in 300:
+		c._process(1.0 / 60.0)
+		if before > 0.0:
+			assert_lt(absf(c.light.energy - before), 0.01, "no sudden change")
+		before = c.light.energy
+	assert_eq(c._ground_light.position, at)
+
+
 # --- Keeping it smooth ---
 
 func test_quality_steps_down_only_when_slow_for_long():

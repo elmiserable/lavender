@@ -120,6 +120,7 @@ static func contact_shadow(parent: Node2D, size: Vector2, at := Vector2.ZERO) ->
 	s.texture = SHADOW_OVAL
 	s.scale = size / Vector2(16.0, 6.0)
 	s.position = at
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	s.material = _shader("contact_shadow")
 	_only_in_shade_map(parent, s)
 	return s

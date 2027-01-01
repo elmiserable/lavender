@@ -40,7 +40,10 @@ void vertex() {
 }
 
 void fragment() {
-	sun = 1.0 - shade_here(root + vec2(-1.0, -2.0)).r;
+	// Each blade by itself, so a shadow slides across the grass. Darkening a
+	// whole clump at once makes the meadow blink when someone walks by.
+	sun = 1.0 - (shade_here(vec2(world.x, root.y - 6.0)).r + shade_here(vec2(world.x, root.y - 2.0)).r
+		+ shade_here(vec2(world.x, root.y + 2.0)).r) / 3.0;
 	COLOR.rgb = mix(vec3(0.16, 0.12, 0.13), COLOR.rgb, smoothstep(0.3, 1.0, grown));
 }
 

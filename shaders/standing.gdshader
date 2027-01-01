@@ -25,7 +25,7 @@ void vertex() {
 void fragment() {
 	// Look a little toward the sun, so it isn't darkened by its own shadow.
 	vec2 at = feet + vec2(clamp(world.x - feet.x, -5.0, 5.0) - 3.0, -4.0);
-	sun = 1.0 - shade_here(at).r;
+	sun = 1.0 - shade_around(at);
 	vec3 soaked = COLOR.rgb * vec3(0.62, 0.72, 0.9);
 	COLOR.rgb = mix(COLOR.rgb, soaked, wet);
 }

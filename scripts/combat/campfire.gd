@@ -126,12 +126,11 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	sprite.frame = int(_t * 8.0) % 4
-	var e := 1.15 + sin(_t * 11.0) * 0.1 + sin(_t * 17.3) * 0.07 + sin(_t * 5.1) * 0.05
+	# A slow, gentle glow. Quick flicker makes the shadows around it restless.
+	var e := 1.15 + sin(_t * 2.3) * 0.05 + sin(_t * 3.7) * 0.03
 	light.energy = e
 	_ground_light.energy = e
 	_ground_light.shadow_enabled = Quality.fire_shadows
-	# The light dances a little, and so do the shadows.
-	_ground_light.position = Vector2(sin(_t * 7.0) * 0.6, -5.0 + sin(_t * 9.1) * 0.5)
 	_ember -= delta
 	if _ember <= 0.0 and is_inside_tree():
 		_ember = randf_range(0.15, 0.6)
