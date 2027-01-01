@@ -102,6 +102,9 @@ func _ready() -> void:
 	camera.snap_to_target()
 	if player.has_signal("dashed"):
 		player.dashed.connect(_on_player_dashed)
+	var combat := player.get_node_or_null("Combat")
+	if combat and combat.has_signal("attacked"):
+		combat.attacked.connect(_on_player_attacked)
 	player.visual.stepped.connect(_on_player_stepped)
 	_arrive()
 
@@ -162,8 +165,13 @@ func set_tile(cell: Vector2i, tile: Tile) -> void:
 
 
 func _on_player_dashed() -> void:
-	camera.kick(player.facing, 5.0)
-	camera.add_trauma(0.25)
+	camera.kick(player.facing, 6.0)
+	camera.add_trauma(0.2)
+
+
+## The camera leans into each attack, so hits feel like they carry weight.
+func _on_player_attacked(_element: String, direction: Vector2) -> void:
+	camera.kick(direction, 4.0)
 
 
 ## Footsteps: a sound that fits the ground, and a ring if it's at the water.

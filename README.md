@@ -35,8 +35,10 @@ and GDScript.
 - A loading screen with the game's name over a lavender field full of Hush
   (`tools/art/title.py`); on the web it has a progress bar
   (`tools/web_shell/loading.js`).
-- A camera that follows smoothly, leans ahead where you're walking, shakes
-  on impact and stays inside the map (`scripts/camera_rig.gd`).
+- A camera that shows about 12 tiles top to bottom (pixel-sharp on any
+  screen), leans ahead where you're walking, leans into attacks, shifts to
+  keep nearby enemies in view, shakes and zooms in a touch on big hits, and
+  stays inside the map (`scripts/camera_rig.gd`).
 - Depth effects: objects sort by height on screen, and trees turn
   see-through when you walk behind them.
 - **Light and shade**: a warm low sun over cool shade. Everything throws a
