@@ -130,7 +130,7 @@ func _screen(world_at: Vector2) -> Vector2:
 ## Until the camera has zoomed out. (wait_seconds stands still in a pause.)
 func _settle() -> void:
 	for i in 600:
-		if main.camera.zoom == Vector2(2, 2):
+		if is_equal_approx(main.camera.zoom.x, main.camera.zoom_for_tiles(CameraRig.BUILD_TILES)):
 			break
 		await wait_process_frames(1)
 	await wait_process_frames(10)
@@ -170,13 +170,13 @@ func _check_opened() -> void:
 	assert_true(mode.visible)
 	assert_true(get_tree().paused)
 	assert_eq(mode.kind, Placeables.MAKER, "starts with what comes next")
-	assert_eq(main.camera.zoom_level, 2)
+	assert_eq(main.camera.view_tiles, CameraRig.BUILD_TILES)
 
 
 func _check_closed() -> void:
 	assert_false(mode.visible)
 	assert_false(get_tree().paused)
-	assert_eq(main.camera.zoom_level, 3)
+	assert_eq(main.camera.view_tiles, CameraRig.PLAY_TILES)
 	assert_eq(main.camera.target, player)
 	assert_false(player.is_dashing())
 	assert_eq(player.get_node("Combat").cooldown_left, 0.0, "no attack slipped out")

@@ -27,19 +27,42 @@ func test_camera_follows_and_shakes():
 	target.position = Vector2(100, 0)
 	for i in 60:
 		cam._physics_process(1.0 / 60.0)
+		cam._process(1.0 / 60.0)
 	assert_gt(cam.global_position.x, 80.0, "caught up with the target")
 	cam.add_trauma(1.0)
 	cam._physics_process(1.0 / 60.0)
+	cam._process(1.0 / 60.0)
 	assert_gt(cam.trauma, 0.5)
 	for i in 120:
 		cam._physics_process(1.0 / 60.0)
+		cam._process(1.0 / 60.0)
 	assert_eq(cam.trauma, 0.0, "shake wears off")
 
 
-func test_camera_zoom_is_whole_number():
+func test_camera_zoom_keeps_pixels_whole():
 	var cam: CameraRig = autofree(CameraRig.new())
-	cam.zoom_level = 3
-	assert_eq(cam.zoom, Vector2(3, 3))
+	add_child(cam)
+	for win in [Vector2(1920, 1080), Vector2(1280, 720), Vector2(2400, 1080), Vector2(1080, 2400), Vector2(844, 390)]:
+		var px: float = cam.zoom_for_tiles(CameraRig.PLAY_TILES, win) * cam.screen_scale(win)
+		assert_almost_eq(px, roundf(px), 0.001, "one art pixel = whole screen pixels on %s" % win)
+		var tiles_shown: float = minf(win.y, win.x * 9.0 / 16.0) / px / 16.0
+		assert_between(tiles_shown, 10.0, 14.5, "about 12 tiles tall on %s" % win)
+	var hd := Vector2(1920, 1080)
+	assert_gt(cam.zoom_for_tiles(CameraRig.PLAY_TILES, hd), cam.zoom_for_tiles(CameraRig.BUILD_TILES, hd),
+		"build mode shows more of the map")
+
+
+func test_camera_leans_ahead_when_walking():
+	var target: Node2D = autofree(Node2D.new())
+	add_child(target)
+	var cam: CameraRig = autofree(CameraRig.new())
+	cam.target = target
+	add_child(cam)
+	for i in 120:
+		target.position.x += 70.0 / 60.0
+		cam._physics_process(1.0 / 60.0)
+		cam._process(1.0 / 60.0)
+	assert_gt(cam.global_position.x - target.position.x, 8.0, "shows more of where you're going")
 
 
 func test_props_build_with_collision():

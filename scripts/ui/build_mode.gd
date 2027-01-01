@@ -27,7 +27,6 @@ const SPEED := 130.0
 ## How far above the finger a carried thing floats, in screen pixels.
 const FLOAT := 40.0
 const TAP := 10.0
-const ZOOM := 2
 const HINTS := {
 	GameInput.AimMode.KEYS: "WASD move   Q / E choose   Enter place, pick up   Delete remove   Esc cancel",
 	GameInput.AimMode.MOUSE: "Wheel choose   Left click place, pick up   Right click remove   WASD look around",
@@ -102,7 +101,7 @@ func open(start_with := "") -> void:
 	_ghost.process_mode = Node.PROCESS_MODE_ALWAYS
 	world.add_child(_ghost)
 	_run_while_paused(true)
-	_aim_camera(_view, ZOOM)
+	_aim_camera(_view, CameraRig.BUILD_TILES)
 	_show_others(false)
 	Sound.play("rustle", -4.0)
 
@@ -116,7 +115,7 @@ func close() -> void:
 	builder.seat_people()
 	builder.free_player()
 	_run_while_paused(false)
-	_aim_camera(builder.world.player, 3)
+	_aim_camera(builder.world.player, CameraRig.PLAY_TILES)
 	_ghost.queue_free()
 	_view.queue_free()
 	Sound.play("rustle", -6.0)
@@ -130,14 +129,9 @@ func _run_while_paused(on: bool) -> void:
 	builder.world.goals.building = on
 
 
-func _aim_camera(at: Node2D, zoom_level: int) -> void:
-	var camera := builder.world.camera
-	var from := camera.zoom
-	camera.target = at
-	camera.zoom_level = zoom_level
-	camera.zoom = from
-	var tw := camera.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(camera, "zoom", Vector2(zoom_level, zoom_level), 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+func _aim_camera(at: Node2D, tiles: float) -> void:
+	# The camera eases to the new distance by itself.
+	builder.world.camera.show_view(at, tiles)
 
 
 func _show_others(on: bool) -> void:
@@ -358,7 +352,7 @@ func _move_pointer(delta: float) -> void:
 				cursor = _to_world(_drag_at - Vector2(0, FLOAT))
 		_:
 			cursor += push
-			var room := size / float(ZOOM) * 0.22
+			var room := size / builder.world.camera.zoom.x * 0.22
 			_view.position = _view.position.clamp(cursor - room, cursor + room)
 	cursor = cursor.clamp(land.position - Vector2(24, 24), land.end + Vector2(24, 24))
 	_view.position = _view.position.clamp(land.position, land.end)
