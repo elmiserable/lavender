@@ -20,6 +20,9 @@ const SOUNDS := {
 	"knock": preload("res://sfx/knock.wav"),
 	"break": preload("res://sfx/break.wav"),
 	"rustle": preload("res://sfx/rustle.wav"),
+	"blob_pop": preload("res://sfx/blob_pop.wav"),
+	"blob_land": preload("res://sfx/blob_land.wav"),
+	"blob_catch": preload("res://sfx/blob_catch.wav"),
 	"step_grass": preload("res://sfx/step_grass.wav"),
 	"step_stone": preload("res://sfx/step_stone.wav"),
 	"step_wet": preload("res://sfx/step_wet.wav"),
@@ -57,7 +60,8 @@ func _ready() -> void:
 		_placed.append(p)
 
 
-func play(sound: String, volume_db := 0.0, pitch_spread := 0.08) -> void:
+## `pitch` above 1 plays it higher.
+func play(sound: String, volume_db := 0.0, pitch_spread := 0.08, pitch := 1.0) -> void:
 	if not SOUNDS.has(sound):
 		return
 	last_played = sound
@@ -67,7 +71,7 @@ func play(sound: String, volume_db := 0.0, pitch_spread := 0.08) -> void:
 	_next = (_next + 1) % _players.size()
 	p.stream = SOUNDS[sound]
 	p.volume_db = volume_db
-	p.pitch_scale = 1.0 + randf_range(-pitch_spread, pitch_spread)
+	p.pitch_scale = pitch + randf_range(-pitch_spread, pitch_spread)
 	p.play()
 
 

@@ -34,13 +34,14 @@ func _source(kind: String, at := Vector2.ZERO) -> ResourceSource:
 	return s
 
 
-## What lies around, by resource.
+## What the blobs lying around are worth, by resource.
 func _dropped() -> Dictionary:
 	await wait_process_frames(2)
 	var out := {}
 	for d: ResourceDrop in get_tree().get_nodes_in_group("drops"):
 		if home.is_ancestor_of(d):
-			out[d.resource] = out.get(d.resource, 0) + 1
+			if d.worth > 0:
+				out[d.resource] = out.get(d.resource, 0) + d.worth
 			d.free()
 	return out
 
@@ -215,6 +216,11 @@ func test_gather_everything_with_every_device():
 					await _press(how, tc)
 					await wait_physics_frames(26)
 			assert_false(is_instance_valid(s) and s.is_in_group("gather"), "%s gathered by %s" % [kind, how])
+			await wait_physics_frames(130)
+			var got: Dictionary = ResourceSource.KINDS[kind]["gives"]
+			for r in got:
+				assert_gte(Progress.bag[r], got[r] * (i + 1), "%s flew into the bag, by %s" % [r, how])
+			assert_eq(get_tree().get_nodes_in_group("drops").size(), 0, "nothing stays behind")
 		main.free()
 	GameInput.aim_mode = GameInput.AimMode.MOUSE
 
@@ -265,3 +271,69 @@ func test_a_boulder_smashes_right_through():
 		if is_instance_valid(thing):
 			thing.free()
 		await _dropped()
+
+
+# --- the blobs that fly to you ---
+
+func _hero(at: Vector2) -> Node2D:
+	var p := Node2D.new()
+	p.position = at
+	p.add_to_group("player")
+	home.add_child(p)
+	return p
+
+
+func _blobs() -> Array:
+	return get_tree().get_nodes_in_group("drops").filter(func(d: Node) -> bool: return home.is_ancestor_of(d))
+
+
+func test_blobs_pop_out_land_and_then_fly_to_you():
+	_hero(Vector2(60, 0))
+	ResourceDrop.scatter(home, Vector2.ZERO, "clay", 3)
+	await wait_physics_frames(2)
+	assert_eq(_blobs().size(), 6, "one blob and one crumb for each piece")
+	await wait_physics_frames(18)
+	assert_eq(Progress.bag["clay"], 0, "they pop out first")
+	assert_false(_blobs().any(func(d: ResourceDrop) -> bool: return d.is_flying()))
+	await wait_physics_frames(130)
+	assert_eq(Progress.bag["clay"], 3, "crumbs count for nothing")
+	assert_eq(_blobs().size(), 0)
+
+
+## However far you run, nothing is left behind.
+func test_blobs_catch_you_even_when_you_run():
+	var hero := _hero(Vector2(300, 0))
+	ResourceDrop.scatter(home, Vector2.ZERO, "wood", 6)
+	for i in 170:
+		hero.position.x += 3.0
+		await wait_physics_frames(1)
+	assert_eq(Progress.bag["wood"], 6)
+	assert_eq(_blobs().size(), 0)
+
+
+func test_blobs_wait_while_nobody_is_there():
+	ResourceDrop.scatter(home, Vector2.ZERO, "stone", 2)
+	await wait_physics_frames(80)
+	assert_eq(_blobs().size(), 4)
+
+
+func test_every_catch_sounds_a_step_higher():
+	ResourceDrop.end_streak()
+	var heard: Array[float] = []
+	for i in 12:
+		heard.append(ResourceDrop.next_pitch())
+	for i in range(1, 8):
+		assert_gt(heard[i], heard[i - 1])
+	assert_lt(heard[11], 3.0, "it stops climbing before it gets shrill")
+	ResourceDrop.end_streak()
+	assert_eq(ResourceDrop.next_pitch(), heard[0], "a new batch starts low again")
+
+
+func test_the_blobs_are_heard():
+	for s in ["blob_pop", "blob_land", "blob_catch"]:
+		assert_true(Sound.SOUNDS.has(s), s)
+	_hero(Vector2(40, 0))
+	ResourceDrop.scatter(home, Vector2.ZERO, "metal", 1)
+	assert_eq(Sound.last_played, "blob_pop")
+	await wait_physics_frames(110)
+	assert_eq(Sound.last_played, "blob_catch")

@@ -244,6 +244,44 @@ def fire_loop():
     return seamless(lowpass(noise(sec), 260) * 0.9 + crackles(n, 60) * 0.9, 0.4)
 
 
+def plip(f0, f1, sec, attack=0.003):
+    """A small wet bubble: a tone that slides up."""
+    n = int(RATE * sec)
+    return sweep(f0, f1, sec) * env(n, attack, sec * 0.95, 2.4)
+
+
+def blob_pop():
+    """A handful of blobs bursting out."""
+    sec = 0.3
+    n = int(RATE * sec)
+    out = thump(190, 80, sec) * 0.8 + lowpass(noise(sec), 1500) * env(n, 0.002, 0.06, 2) * 0.5
+    for k in range(4):
+        b = plip(260 + 90 * k, 620 + 150 * k, 0.07)
+        start = int(RATE * (0.015 + 0.04 * k))
+        out[start:start + len(b)] += b * (0.7 - 0.1 * k)
+    return out
+
+
+def blob_land():
+    """One blob plopping onto the ground."""
+    sec = 0.09
+    return sweep(330, 130, sec) * env(int(RATE * sec), 0.002, 0.085, 2.5) \
+        + lowpass(noise(sec), 900) * env(int(RATE * sec), 0.001, 0.03, 2) * 0.4
+
+
+def blob_catch():
+    """A blob reaching you: a bright bubble with a little ring. The game plays
+    it higher for every blob in a row."""
+    sec = 0.2
+    x = t(sec)
+    n = len(x)
+    ring = (np.sin(2 * np.pi * 660 * x) + 0.35 * np.sin(2 * np.pi * 1320 * x)) * env(n, 0.012, 0.18, 3.2)
+    out = ring * 0.6
+    b = plip(330, 690, 0.06)
+    out[:len(b)] += b
+    return out
+
+
 def build():
     os.makedirs(OUT, exist_ok=True)
     save("whoosh", whoosh(), 0.55)
@@ -266,6 +304,9 @@ def build():
     save("wind_loop", wind_loop(), 0.8)
     save("water_loop", water_loop(), 0.8)
     save("fire_loop", fire_loop(), 0.8)
+    save("blob_pop", blob_pop(), 0.75)
+    save("blob_land", blob_land(), 0.6)
+    save("blob_catch", blob_catch(), 0.6)
     print("sounds written to", os.path.normpath(OUT))
 
 
