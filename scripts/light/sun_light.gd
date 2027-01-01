@@ -3,7 +3,7 @@ extends Node2D
 ## The daylight: a cool light everywhere, the warm sun on top, and the shade
 ## map that says where the sun doesn't reach.
 ##
-## The shade map is a second, small view of the same world, DETAIL pixels per
+## The shade map is a second, small view of the same world, two pixels per
 ## art pixel. It only sees shadows: every tree's, person's and cloud's. The
 ## ground, people and trees look up "am I in shade?" in it (see
 ## shaders/lighting.gdshaderinc). That way shadows never add up to black
@@ -21,13 +21,16 @@ extends Node2D
 @export var wind := Vector2(1.0, 0.35)
 
 const MARGIN := 6
-## Shade map pixels per art pixel. With 1, shadows visibly jump along.
+## Shade map pixels per art pixel. Coarser maps make soft, smudgy shadows.
 const DETAIL := 2
+const DETAIL_SLOW := 1  # on devices that can't keep up, see Quality
 ## The map grows in steps this big (art pixels) and never shrinks. Changing
 ## its size makes a new picture, which must not happen while the view moves.
 const SIZE_STEP := 32
 
 var shade_map: SubViewport
+## How much of the world it covers, in art pixels.
+var _area := Vector2i.ZERO
 var _modulate: CanvasModulate
 var _sun: DirectionalLight2D
 
@@ -50,7 +53,6 @@ func _ready() -> void:
 	shade_map.gui_disable_input = true
 	shade_map.snap_2d_transforms_to_pixel = false
 	shade_map.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	shade_map.size = Vector2i(256, 160) * DETAIL
 	add_child(shade_map)
 	get_viewport().canvas_cull_mask &= ~Look.LAYER_SHADE
 	RenderingServer.global_shader_parameter_set("shade_map", shade_map.get_texture())
@@ -78,12 +80,13 @@ func _aim_shade_map() -> void:
 	var to_world := get_viewport().canvas_transform.affine_inverse()
 	var seen := to_world * get_viewport().get_visible_rect()
 	var from := Vector2i(seen.position.floor()) - Vector2i.ONE * MARGIN
-	var area := map_area(seen.size, shade_map.size / DETAIL)
-	if shade_map.size != area * DETAIL:
-		shade_map.size = area * DETAIL
-	shade_map.canvas_transform = Transform2D(0.0, Vector2.ONE * DETAIL, 0.0, -Vector2(from) * DETAIL)
+	var detail := DETAIL_SLOW if Quality.level == Quality.Level.LOW else DETAIL
+	_area = map_area(seen.size, _area)
+	if shade_map.size != _area * detail:
+		shade_map.size = _area * detail
+	shade_map.canvas_transform = Transform2D(0.0, Vector2.ONE * detail, 0.0, -Vector2(from) * detail)
 	RenderingServer.global_shader_parameter_set("shade_area",
-		Vector4(from.x, from.y, area.x, area.y))
+		Vector4(from.x, from.y, _area.x, _area.y))
 
 
 ## How much of the world the map should cover, in art pixels, for a view of
