@@ -405,6 +405,25 @@ def metal_icon():
     return outline(img)
 
 
+def blobs():
+    """The shiny little blobs resources fly to you as. Across: wood, stone,
+    clay, metal. Top row: a blob, bottom row: a crumb."""
+    ramps = (("k2", "k4", "k5", "c3"), ("s1", "s3", "s4", "wht"),
+             ("clay0", "clay1", "clay2", "sk3"), ("teal0", "teal2", "teal3", "w5"))
+    img = canvas(9 * 4, 18)
+    for i, (rim, dark, mid, light) in enumerate(ramps):
+        for row, r in enumerate((2.4, 1.5)):
+            for y in range(9):
+                for x in range(9):
+                    d = math.hypot(x - 4, y - 4)
+                    if d < r + 0.95:
+                        lit = -(x - 4) * 0.7 - (y - 4)
+                        img[row * 9 + y, i * 9 + x] = PAL[
+                            rim if d >= r else light if lit > r * 0.8 else mid if lit > -r * 0.5 else dark]
+            img[row * 9 + 3 - (row == 0), i * 9 + 3] = PAL["wht"]
+    return img
+
+
 def element_signs():
     """The four elements as small signs, in the order earth, water, fire, air."""
     rows = {
@@ -515,7 +534,7 @@ def build(out_dir):
         "clay_bank": frames(clay_bank, 40, 24), "ore_vein": frames(ore_vein, 38, 32),
         "clay_lumps": lumps(CLAY, 30), "ore_lumps": lumps(("s0", "s1", "s2", "s3"), 40, ("teal2", "teal3")),
         "clay_icon": lump_icon(CLAY, 3, "clay3"), "metal_icon": metal_icon(),
-        "element_signs": element_signs(),
+        "element_signs": element_signs(), "blobs": blobs(),
     }
     for name, img in pictures.items():
         save(img, os.path.join(out_dir, name + ".png"))
