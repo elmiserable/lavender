@@ -8,6 +8,8 @@ extends RefCounted
 ##   shadow   - [width, height] of the oval shadow, or omit for none
 ##   shadow_x - shift the shadow sideways (light comes from the top-left)
 ##   solid    - [width, height] of the blocking box at the feet
+##   solid_rect, solids - the same as [x, y, w, h], one or several, relative
+##              to the position
 ##   sway     - how much it leans in the wind (leaves, grass)
 ##   fade     - [x, y, w, h] area (relative to the position) where the
 ##              player standing behind it makes it see-through
@@ -35,16 +37,23 @@ const DATA := {
 	"lamp": {"tex": "lamp", "anchor": Vector2(6, 32), "shadow": [10, 4], "solid": [4, 3]},
 	"house": {"tex": "house", "anchor": Vector2(48, 106), "shadow": [96, 12], "shadow_x": 4,
 		"solid_rect": [-42, -28, 84, 28], "fade": [-48, -106, 96, 84]},
-	"house_wood": {"tex": "house_wood", "anchor": Vector2(38, 87), "shadow": [76, 12], "shadow_x": 4,
-		"solid_rect": [-33, -26, 66, 26], "fade": [-38, -88, 76, 66]},
-	"house_stone": {"tex": "house_stone", "anchor": Vector2(46, 93), "shadow": [92, 12], "shadow_x": 4,
-		"solid_rect": [-41, -28, 82, 28], "fade": [-46, -94, 92, 70]},
-	"house_big": {"tex": "house_big", "anchor": Vector2(48, 121), "shadow": [96, 12], "shadow_x": 4,
-		"solid_rect": [-43, -28, 86, 28], "fade": [-48, -122, 96, 98]},
+	"decoration_maker": {"tex": "decoration_maker", "anchor": Vector2(42, 87), "shadow": [84, 12], "shadow_x": 4,
+		"solid_rect": [-36, -26, 72, 26], "fade": [-42, -88, 84, 64]},
+	# Old walls. A gap in the middle is a doorway you can walk through.
+	"ruin1": {"tex": "ruin1", "shadow": [96, 8], "solids": [[-46, -9, 37, 9], [9, -9, 37, 9]], "fade": [-48, -46, 96, 34]},
+	"ruin2": {"tex": "ruin2", "shadow": [110, 8], "solids": [[-53, -9, 44, 9], [9, -9, 44, 9]], "fade": [-55, -56, 110, 44]},
+	"ruin3": {"tex": "ruin3", "shadow": [70, 8], "solid": [66, 9]},
+	"ruin4": {"tex": "ruin4", "shadow": [60, 8], "solid": [56, 9]},
+	"ruin5": {"tex": "ruin5", "shadow": [60, 8], "solids": [[-28, -9, 19, 9], [9, -9, 19, 9]]},
+	"ruin6": {"tex": "ruin6", "shadow": [80, 8], "solids": [[-38, -9, 29, 9], [9, -9, 29, 9]]},
+	"ruin7": {"tex": "ruin7", "shadow": [54, 8], "solid": [50, 9]},
+	"pillar1": {"tex": "pillar1", "shadow": [16, 6], "solid": [12, 6]},
+	"pillar2": {"tex": "pillar2", "shadow": [16, 6], "solid": [12, 6]},
+	"pillar3": {"tex": "pillar3", "shadow": [16, 6], "solid": [12, 6]},
+	"bench": {"tex": "bench", "shadow": [30, 6], "solid": [28, 6]},
+	"statue": {"tex": "statue", "shadow": [22, 7], "solid": [18, 8]},
 	"map_table": {"tex": "map_table", "shadow": [34, 8], "solid": [30, 10]},
 	"map_post": {"tex": "map_post", "shadow": [14, 5], "solid": [6, 4]},
-	"plot": {"tex": "plot", "anchor": Vector2(48, 32), "flat": true},
-	"plot_sign": {"tex": "plot_sign", "shadow": [12, 4], "solid": [4, 3]},
 	"flowers0": {"tex": "flowers0", "anchor": Vector2(5, 7), "flat": true, "plant": true, "sway": 0.4},
 	"flowers1": {"tex": "flowers1", "anchor": Vector2(5, 7), "flat": true, "plant": true, "sway": 0.4},
 	"flowers2": {"tex": "flowers2", "anchor": Vector2(5, 7), "flat": true, "plant": true, "sway": 0.4},
@@ -60,3 +69,24 @@ static func has(kind: String) -> bool:
 
 static func get_def(kind: String) -> Dictionary:
 	return DATA.get(kind, {})
+
+
+## The blocking boxes of a kind, relative to its position.
+static func boxes(kind: String) -> Array[Rect2]:
+	var def := get_def(kind)
+	var out: Array[Rect2] = []
+	if def.has("solid"):
+		var s: Array = def["solid"]
+		out.append(Rect2(-s[0] / 2.0, -s[1], s[0], s[1]))
+	var rects: Array = def.get("solids", [def["solid_rect"]] if def.has("solid_rect") else [])
+	for r in rects:
+		out.append(Rect2(r[0], r[1], r[2], r[3]))
+	return out
+
+
+## Where the picture is, relative to the position.
+static func picture(kind: String) -> Rect2:
+	var def := get_def(kind)
+	var size := Look.texture(def["tex"]).get_size()
+	var anchor: Vector2 = def.get("anchor", Vector2(size.x / 2.0, size.y - 1))
+	return Rect2(-anchor, size)

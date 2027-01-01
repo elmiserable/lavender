@@ -12,9 +12,9 @@ const GATHER := {"dead_trees": "dead_tree", "logs": "logs", "rock_faces": "rock_
 	"clay_banks": "clay_bank", "clay": "clay_lumps", "ore_veins": "ore_vein", "ore": "ore_lumps"}
 
 
-## Which tile goes where: grid[y][x]. In the base, paving appears with each
-## building that stands.
-static func make_grid(id: String, built: Array = []) -> Array:
+## Which tile goes where: grid[y][x]. In the base, `paving` holds what you
+## laid or lifted there (see BaseLand.shape).
+static func make_grid(id: String, paving := {}) -> Array:
 	var def := Regions.get_def(id)
 	var size: Vector2i = def["size"]
 	var rng := RandomNumberGenerator.new()
@@ -35,8 +35,7 @@ static func make_grid(id: String, built: Array = []) -> Array:
 	for r in def.get("paths", []):
 		_pave(g, r)
 	if id == Regions.BASE:
-		for b in built:
-			_pave(g, Buildings.DATA[b]["path"])
+		BaseLand.shape(g, paving)
 	return g
 
 
@@ -55,26 +54,23 @@ static func _pave(g: Array, r: Rect2i) -> void:
 				g[y][x] = World.Tile.STONE
 
 
-## Cells nothing solid may grow in: where you arrive, and the building spots.
+## Cells nothing solid may grow in: where you arrive.
 static func clear_areas(id: String) -> Array:
 	var start: Vector2i = Regions.get_def(id)["start"]
-	var out := [Rect2i(start - Vector2i(3, 3), Vector2i(7, 6))]
-	if id == Regions.BASE:
-		for b in Buildings.ORDER:
-			var at: Vector2i = Buildings.DATA[b]["at"]
-			out.append(Rect2i(at - Vector2i(4, 6), Vector2i(9, 11)))
-			out.append((Buildings.DATA[b]["path"] as Rect2i).grow(1))
-	return out
+	return [Rect2i(start - Vector2i(3, 3), Vector2i(7, 6))]
 
 
 ## Where every object goes: [{kind, pos}], pos in world pixels. Besides
 ## props there are the things to gather (see GATHER), "wind" (with "size"),
 ## "campfire", "hush" (with "body", its shape), and
 ## "person" (with "look"): the special Hush, with a ring of "guard" Hush.
-## `reachable` cells are the ones you can walk to from the start.
+## `reachable` cells are the ones you can walk to from the start. What stands
+## in the base is up to the player (see BaseBuilder); here it's only plants.
 static func plan(id: String) -> Array:
 	var def := Regions.get_def(id)
-	var g := make_grid(id, Buildings.ORDER if id == Regions.BASE else [])
+	var g := make_grid(id)
+	if id == Regions.BASE:
+		return BaseLand.plan_plants(g)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = def["seed"] * 7919 + 3
 	var taken := {}

@@ -9,13 +9,13 @@ extends Node
 ##   1-4 pick a stance (earth, water, fire, air); Q / E or the mouse wheel
 ##   step through them.
 ##   E also uses the thing in front of you (map table, building spot) while
-##   its prompt shows; Enter always does.
+##   its prompt shows; Enter always does. B opens building mode in the base.
 ## Gamepad: left stick to move (tilt a little to stroll), A / bottom button to dash, right stick aims.
 ##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
 ##   AoE = B / right face button.
 ##   D-pad picks a stance (down earth, left water, right fire, up air);
 ##   LB / RB step through them. A uses the thing in front of you instead of
-##   dashing while its prompt shows.
+##   dashing while its prompt shows. Start opens building mode in the base.
 ## Touch: see touch_controls.gd. It presses the same actions and hands its
 ##   aim direction to this script.
 
@@ -112,6 +112,17 @@ func _ready() -> void:
 	_add_key("interact", KEY_E)
 	_add_key("interact", KEY_ENTER)
 	_add_button("interact", JOY_BUTTON_A)
+	# Building mode in the base (see BuildMode). It also uses the actions for
+	# stances (choose), moving (move) and menu_back (cancel).
+	_ensure_action("build")
+	_add_key("build", KEY_B)
+	_add_button("build", JOY_BUTTON_START)
+	_ensure_action("build_place")
+	_add_key("build_place", KEY_ENTER)
+	_add_button("build_place", JOY_BUTTON_A)
+	_ensure_action("build_remove")
+	_add_key("build_remove", KEY_DELETE)
+	_add_button("build_remove", JOY_BUTTON_X)
 	_set_up_menu_actions()
 	# Shows how fast the game runs (see SpeedReadout).
 	_ensure_action("speed_readout")
@@ -158,6 +169,16 @@ func use_button() -> String:
 		AimMode.TOUCH:
 			return "USE"
 	return "E"
+
+
+## The button that opens and closes building mode.
+func build_button() -> String:
+	match aim_mode:
+		AimMode.STICK:
+			return "Start"
+		AimMode.TOUCH:
+			return "BUILD"
+	return "B"
 
 
 func _add_mouse(action: String, button: MouseButton) -> void:

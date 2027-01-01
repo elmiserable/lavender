@@ -9,6 +9,9 @@ const BANNER_TIME := 3.0
 const ICONS := {"wood": preload("res://art/wood_icon.png"), "stone": preload("res://art/stone_icon.png"),
 	"clay": preload("res://art/clay_icon.png"), "metal": preload("res://art/metal_icon.png")}
 
+## Set by building mode: its bar needs the bottom of the screen, and there is
+## nothing to use meanwhile.
+var building := false
 var _title := ""
 var _note := ""
 var _banner_left := 0.0
@@ -46,29 +49,32 @@ func _on_person_found(_region: String) -> void:
 
 
 ## One line that says what to do next.
-static func goal_text() -> String:
+static func goal_text(in_building_mode := false) -> String:
 	if Progress.region != Regions.BASE:
 		if not Regions.has_person(Progress.region):
 			return ""
 		if Progress.has_found(Progress.region):
-			var next := Progress.next_building()
-			if next != "" and Buildings.DATA[next]["person"] == Progress.region and not Progress.can_afford(next):
-				return "Collect %s for the %s" % [Buildings.missing_text(next), str(Buildings.DATA[next]["name"]).to_lower()]
+			var step := Progress.next_step()
+			var missing := Progress.lacks(step.get("cost", {}))
+			for r in missing.keys():
+				if r not in Regions.gives(Progress.region):
+					missing.erase(r)
+			if not missing.is_empty():
+				return "Collect %s to %s" % [Placeables.list_text(missing), step["goal"]]
 			return "Collect more, or go home"
 		var all: int = Regions.get_def(Progress.region)["person"]["guards"]
 		var tree := Engine.get_main_loop() as SceneTree
 		return "Clear the Hush around the glowing one: %d / %d" % [
 			all - tree.get_nodes_in_group("guards").size(), all]
-	var b := Progress.next_building()
-	if b == "":
-		return "Everything is built"
-	var def: Dictionary = Buildings.DATA[b]
-	var place: String = Regions.get_def(def["person"])["name"]
-	if not Progress.has_found(def["person"]):
-		return "Next: use the map to go to the %s" % place
-	if not Progress.can_afford(b):
-		return "Next: %s for the %s" % [Buildings.missing_text(b), str(def["name"]).to_lower()]
-	return "Next: build the %s" % str(def["name"]).to_lower()
+	var step := Progress.next_step()
+	if step.is_empty():
+		return "Make it yours" + ("" if in_building_mode else ": build with %s" % GameInput.build_button())
+	if step["person"] != "" and not Progress.has_found(step["person"]):
+		return "Next: use the map to go to the %s" % Regions.get_def(step["person"])["name"]
+	var missing := Progress.lacks(step["cost"])
+	if not missing.is_empty():
+		return "Next: %s to %s" % [Placeables.list_text(missing), step["goal"]]
+	return "Next: %s%s" % [step["goal"], "" if in_building_mode else " (press %s)" % GameInput.build_button()]
 
 
 func _process(delta: float) -> void:
@@ -88,14 +94,16 @@ func _draw() -> void:
 		x -= 27.0
 		draw_texture_rect(ICONS[r], Rect2(x, 6, 24, 20), false)
 		x -= 12.0
-	var goal := goal_text()
+	var goal := goal_text(building)
 	var w := font.get_string_size(goal, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	_text(font, Vector2(size.x - 44.0 - w, 38), goal, 10, Color(1.0, 0.89, 0.63))
-	_draw_prompt(font)
+	if not building:
+		_draw_prompt(font)
 	if _banner_left > 0.0:
 		var a := clampf(minf(_banner_left / 0.6, (BANNER_TIME - _banner_left) / 0.3), 0.0, 1.0)
-		_centered(font, size.y - 74.0, _title, 26, Color(1, 1, 1, a))
-		_centered(font, size.y - 54.0, _note, 12, Color(1.0, 0.89, 0.63, a))
+		var y := size.y - (150.0 if building else 74.0)
+		_centered(font, y, _title, 26, Color(1, 1, 1, a))
+		_centered(font, y + 20.0, _note, 12, Color(1.0, 0.89, 0.63, a))
 
 
 func _draw_prompt(font: Font) -> void:

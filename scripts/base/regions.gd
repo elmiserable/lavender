@@ -2,7 +2,7 @@ class_name Regions
 extends RefCounted
 ## Every place on the world map, in one list: the base and the places you
 ## travel to. To add one, add an entry here and a spot for it on the map
-## picture (tools/art/base.py). PLACEHOLDERS: the places, their names, their
+## picture (tools/art/base.py). The base has its own land, see BaseLand. PLACEHOLDERS: the places, their names, their
 ## people and all numbers are stand-ins until Maziar decides them.
 ##
 ##   name, about - what the map says
@@ -11,7 +11,9 @@ extends RefCounted
 ##   person    - someone to find there, as a special Hush: {at: their cell,
 ##               guards: how many Hush to clear around them,
 ##               look: their row group in art/people.png}
-##   needs     - the building that opens it ("" = open from the start)
+##   needs     - what opens it: a building, or a size of the base (see
+##               BaseLand.SIZES; "" = open from the start)
+##   closed    - what the map says until then
 ##   size, seed, ponds [[centre, radius]], paths [Rect2i], earth [[centre, radius]]
 ##             - the lie of the land, in cells
 ##   trees     - share of ground with trees: [at the edges, inside]
@@ -33,10 +35,7 @@ const ORDER := [BASE, "forest", "lake", "hills", PRACTICE]
 const DATA := {
 	"base": {
 		"name": "Base", "about": "Your base.", "pin": Vector2(88, 66),
-		"size": Vector2i(38, 28), "seed": 11, "start": Vector2i(19, 17),
-		"ponds": [[Vector2(31, 22), 2.6]],
-		"paths": [Rect2i(15, 13, 9, 6)],
-		"trees": [0.45, 0.012], "pines": 0.3, "rocks": 0.006,
+		"size": Vector2i(46, 29), "seed": 11, "start": Vector2i(22, 15),
 	},
 	"forest": {
 		"name": "Forest", "about": "Thick woods with windy clearings. The wind brings down dead trees.", "pin": Vector2(34, 42),
@@ -52,7 +51,7 @@ const DATA := {
 	},
 	"lake": {
 		"name": "Lake", "about": "A big lake with clay in its banks and stone around it.", "pin": Vector2(128, 86),
-		"resource": "stone, clay", "needs": "house_wood",
+		"resource": "stone, clay", "needs": "decoration_maker", "closed": "Opens when you build the decoration maker.",
 		"person": {"at": Vector2i(40, 24), "guards": 4, "look": 1},
 		"size": Vector2i(48, 34), "seed": 37, "start": Vector2i(7, 28),
 		"ponds": [[Vector2(25, 16), 8.5], [Vector2(33, 13), 5.0], [Vector2(17, 20), 4.5]],
@@ -63,7 +62,7 @@ const DATA := {
 	},
 	"hills": {
 		"name": "Hills", "about": "Dry, rocky ground. Fires burn beside veins of ore.", "pin": Vector2(138, 30),
-		"resource": "stone, metal", "needs": "house_stone",
+		"resource": "stone, metal", "needs": "village", "closed": "Opens when you clear forest to make your base a village.",
 		"person": {"at": Vector2i(24, 7), "guards": 5, "look": 2},
 		"size": Vector2i(48, 34), "seed": 53, "start": Vector2i(24, 29),
 		"ponds": [[Vector2(9, 8), 2.4]],
@@ -87,3 +86,8 @@ static func get_def(id: String) -> Dictionary:
 
 static func has_person(id: String) -> bool:
 	return get_def(id).has("person")
+
+
+## The resources a place has.
+static func gives(id: String) -> PackedStringArray:
+	return str(get_def(id).get("resource", "")).split(", ", false)

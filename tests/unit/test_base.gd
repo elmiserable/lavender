@@ -3,7 +3,6 @@ extends GutTest
 ## the whole loop with a keyboard, a controller and touches.
 
 const World := preload("res://scripts/world.gd")
-const SAVE := "user://test_progress.json"
 
 var main: Node2D
 var player: Player
@@ -29,8 +28,6 @@ func after_each():
 	Progress.start_over()
 	Progress.region = Regions.BASE
 	GameInput.aim_mode = GameInput.AimMode.MOUSE
-	if FileAccess.file_exists(SAVE):
-		DirAccess.remove_absolute(SAVE)
 
 
 func _enter(region: String) -> void:
@@ -159,114 +156,54 @@ func test_one_trip_holds_what_the_design_says():
 	assert_eq(_trip("hills"), {"stone": 36, "metal": 24})
 
 
-## No dead ends: one thorough trip to each place pays for everything, and
-## every place is open by the time it's needed.
+## No dead ends: one thorough trip to each place that is open pays for the
+## next step, all the way to the city.
 func test_costs_can_be_met():
-	assert_eq(Buildings.DATA["house_wood"]["cost"], {"wood": 9})
-	assert_eq(Buildings.DATA["house_stone"]["cost"], {"wood": 6, "stone": 12, "clay": 6})
-	assert_eq(Buildings.DATA["house_big"]["cost"], {"wood": 9, "stone": 18, "clay": 6, "metal": 6})
-	for b in Buildings.ORDER:
-		var id: String = Buildings.DATA[b]["person"]
-		assert_true(Progress.is_open(id), "%s is open by the time you need it" % id)
-		var trip := _trip(id)
-		for r in trip:
-			Progress.bag[r] += trip[r]
-		Progress.people.append(id)
-		assert_true(Progress.build(b), b)
+	var trips := []
+	for i in 3:
+		while Progress.next_trip() != "":
+			var id := Progress.next_trip()
+			assert_true(Progress.is_open(id))
+			assert_does_not_have(trips, id, "one trip each is enough")
+			trips.append(id)
+			var trip := _trip(id)
+			for r in trip:
+				Progress.bag[r] += trip[r]
+			Progress.people.append(id)
+		if i == 0:
+			assert_not_null(Progress.place(Placeables.MAKER, Vector2(320, 200)))
+		else:
+			assert_true(Progress.clear_forest(), BaseLand.SIZES[i]["name"])
+	assert_eq(trips, ["forest", "lake", "hills"])
+	assert_eq(Progress.next_step(), {})
 
 
-func test_a_spot_names_only_what_is_missing():
-	Progress.people.append("lake")
-	Progress.bag.merge({"wood": 6, "stone": 5}, true)
-	assert_eq(Buildings.missing_text("house_stone"), "7 stone, 6 clay")
-	assert_eq(BaseBuilder.plot_text("house_stone"), "Stone house: still needs 7 stone, 6 clay")
-	Progress.bag.merge({"stone": 12, "clay": 6}, true)
-	assert_eq(Buildings.missing_text("house_stone"), "")
+func test_the_goal_names_only_what_is_missing():
+	assert_eq(GoalPanel.goal_text(), "Next: use the map to go to the Forest")
+	Progress.people.append("forest")
+	Progress.bag["wood"] = 4
+	assert_eq(GoalPanel.goal_text(), "Next: 5 wood to build the decoration maker")
+	Progress.bag["wood"] = 9
+	GameInput.aim_mode = GameInput.AimMode.STICK
+	assert_eq(GoalPanel.goal_text(), "Next: build the decoration maker (press Start)")
+	Progress.place(Placeables.MAKER, Vector2(320, 200))
+	assert_eq(GoalPanel.goal_text(), "Next: 12 wood, 12 stone to clear forest for a village")
+	Progress.region = "forest"
+	assert_eq(GoalPanel.goal_text(), "Collect 12 wood to clear forest for a village", "no stone here")
 
 
 # --- progress ---
 
-func test_building_needs_its_person_and_resources():
-	Progress.bag["wood"] = 50
-	assert_false(Progress.build("house_wood"), "person first")
-	Progress.bag["wood"] = 0
+func test_a_person_joins_only_once():
 	Progress.region = "forest"
 	watch_signals(Progress)
 	Progress.find_person()
 	Progress.find_person()
-	assert_signal_emit_count(Progress, "person_found", 1, "only once")
+	assert_signal_emit_count(Progress, "person_found", 1)
 	assert_eq(Progress.people, ["forest"] as Array[String])
-	assert_false(Progress.build("house_wood"), "resources too")
-	Progress.add_resource("wood", 12)
-	assert_false(Progress.is_open("lake"))
-	assert_true(Progress.build("house_wood"))
-	assert_eq(Progress.bag["wood"], 3)
-	assert_true(Progress.is_open("lake"), "and it opens the next place")
-	assert_false(Progress.build("house_wood"), "only once")
-
-
-func test_saving_and_loading():
-	Progress.save_file = SAVE
-	Progress.region = "forest"
-	Progress.find_person()
-	Progress.add_resource("wood", 12)
-	Progress.build("house_wood")
-	await wait_process_frames(2)
-	Progress.save_file = ""
-	Progress.start_over()
-	Progress.save_file = SAVE
-	Progress.load_game()
-	assert_eq(Progress.bag, {"wood": 3, "stone": 0, "clay": 0, "metal": 0})
-	assert_eq(Progress.built, ["house_wood"] as Array[String])
-	assert_true(Progress.has_found("forest"))
-
-
-## Progress from before there were people isn't lost.
-func test_an_old_save_keeps_finished_missions():
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	f.store_string('{"version": 1, "bag": {"wood": 2, "stone": 4}, "missions": {"forest": 9, "lake": 3}, "built": ["house_wood"]}')
-	f.close()
-	Progress.save_file = SAVE
-	Progress.load_game()
-	assert_eq(Progress.people, ["forest"] as Array[String])
-	assert_eq(Progress.built, ["house_wood"] as Array[String])
-	assert_eq(Progress.bag, {"wood": 2, "stone": 4, "clay": 0, "metal": 0}, "from before clay and metal")
-
-
-func test_a_broken_save_does_no_harm():
-	for text in ["{oops", "[]", '{"bag": 3, "people": ["moon", 4, "lake", "lake"], "built": ["castle", "house_wood"]}']:
-		var f := FileAccess.open(SAVE, FileAccess.WRITE)
-		f.store_string(text)
-		f.close()
-		Progress.save_file = SAVE
-		Progress.load_game()
-		Progress.save_file = ""
-	assert_eq(Progress.bag, {"wood": 0, "stone": 0, "clay": 0, "metal": 0})
-	assert_eq(Progress.built, ["house_wood"] as Array[String], "unknown buildings are left out")
-	assert_eq(Progress.people, ["lake"] as Array[String])
 
 
 # --- in the game ---
-
-func test_the_base_starts_empty_and_a_house_goes_up():
-	await _enter(Regions.BASE)
-	var base: BaseBuilder = main.get_node("BaseBuilder")
-	assert_eq(base.plots.size(), 3)
-	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, 12)
-	await wait_physics_frames(2)
-	assert_string_contains(player.in_reach.prompt(), "first find the person in the Forest")
-	assert_false(player.in_reach.can_use())
-	Progress.people.append("forest")
-	Progress.bag["wood"] = 9
-	player.global_position = BaseBuilder.door_of("house_wood") + Vector2(0, -8)
-	await wait_physics_frames(2)
-	assert_string_contains(player.in_reach.prompt(), "Build wooden house")
-	await _tap_key(KEY_E)
-	assert_eq(Progress.built, ["house_wood"] as Array[String])
-	assert_eq(base.plots.size(), 2)
-	assert_gt(player.global_position.y, BaseBuilder.door_of("house_wood").y, "he isn't inside the walls")
-	assert_eq(main.tile_at(Vector2i(10, 15)), World.Tile.STONE, "with a path to it")
-
 
 func test_breaking_logs_gives_wood():
 	await _enter("forest")
@@ -310,10 +247,13 @@ func test_people_wait_in_the_base():
 	assert_eq(get_tree().get_nodes_in_group("townspeople").size(), 0, "empty at first")
 	main.free()
 	Progress.people.assign(["forest", "lake"])
-	Progress.built.append("house_wood")
+	Progress.bag["wood"] = 9
+	Progress.place(Placeables.MAKER, Vector2(320, 176))
 	await _enter(Regions.BASE)
 	var people := get_tree().get_nodes_in_group("townspeople")
 	assert_eq(people.size(), 2)
+	assert_lt(people[0].position.distance_to(Vector2(320, 176)), 50.0, "beside the building they brought")
+	assert_gt(people[0].position.distance_to(people[1].position), 17.0)
 	player.global_position = people[0].global_position + Vector2(30, 0)
 	await wait_process_frames(3)
 	assert_eq(people[0]._sector, 2, "turns to look at you")
@@ -371,7 +311,7 @@ func test_closed_places_stay_closed():
 	await wait_process_frames(2)
 	await _tap_key(KEY_D)
 	assert_eq(main.world_map.entries[main.world_map.selected], "lake")
-	assert_string_contains(" ".join(WorldMap.details("lake")), "Opens when you build the wooden house")
+	assert_string_contains(" ".join(WorldMap.details("lake")), "Opens when you build the decoration maker")
 	await _tap_key(KEY_E)
 	assert_true(main.world_map.visible)
 	assert_signal_not_emitted(main, "left")

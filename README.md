@@ -5,9 +5,15 @@ and a handcrafted world you travel through a map. Made with [Godot 4.7](https://
 and GDScript.
 
 ## What's in it so far
-- **A base that grows**: an empty square with a map table and three building
-  spots. A building needs a person you found out in the world plus resources.
-  It comes with a path and lamps, and opens the next place on the map.
+- **A base you build up freely**: you arrive in a small clearing among
+  overgrown ruins. In building mode you place, move and remove things where
+  you like, in steps of half a tile: green fits, red doesn't, with the reason.
+  Nothing overlaps and every door stays reachable. The first building, the
+  decoration maker, needs the person from the forest and 9 wood; it opens the
+  lake and makes paving, fences (they join up by themselves), benches,
+  lanterns and statues. Removing a decoration gives back all it cost, and
+  the ruins can stay, move or go. Clearing forest twice turns the clearing
+  into a village and then a city, and the village opens the hills.
 - **A world map** at the map table: pick a place, see who is to be found and what
   it gives, and go. So far a forest, a lake, hills, and the practice ground
   (the old test map: a cottage, dummies, a campfire, a pond and wind). A post
@@ -25,6 +31,7 @@ and GDScript.
   It works with every attack an element has, so there is no extra button.
 - **Saved by itself** the moment something changes (`user://progress.json`,
   in a browser its own storage). "Start over" on the map wipes it.
+  Saves from when there were three fixed houses get their full cost back.
 - A loading screen with the game's name over a lavender field full of Hush
   (`tools/art/title.py`); on the web it has a progress bar
   (`tools/web_shell/loading.js`).
@@ -106,12 +113,17 @@ and GDScript.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash,
     hold C to stroll. E (or Enter) uses the thing in front of you while its
     prompt shows. On the map: A / D, E to go, Esc to close, or click. F3 shows the speed readout.
+    Building: B opens and closes, mouse or WASD to move, wheel or Q / E to
+    choose, left click or Enter to place or pick up, right click or Delete to
+    remove, Esc to cancel.
   - Controller: left stick to move (tilt a little to
     walk), right stick to aim (light aim assist).
     Light = X (or RT), heavy = Y, AoE = B. Stance: D-pad (down
     earth, left water, right fire, up air) or LB / RB. A to dash, or to use
     the thing in front of you while its prompt shows. On the map: stick or
     D-pad, A to go, B to close.
+    Building: Start opens and closes, left stick, LB / RB to choose, A to
+    place or pick up, X to remove, B to cancel.
     View / Select shows the speed readout.
   - Touch: left half of the screen is a joystick (drag a little to
     walk). Bottom right: LIGHT,
@@ -119,6 +131,9 @@ and GDScript.
     let go) and AOE; USE appears beside something you can use; tap places and
     buttons on the map; stance buttons up the right edge; DASH;
     FPS in the top right corner shows the speed readout.
+    Building: BUILD (only in the base), drag to move (it floats above your
+    finger), tap a thing to pick it up, tap the bar to choose; PLACE, REMOVE,
+    CANCEL and DONE.
     Always landscape: held upright, the game is drawn sideways, and on Android
     the first tap also goes fullscreen and locks landscape
     (`tools/web_shell/landscape.js`).
@@ -130,7 +145,7 @@ and GDScript.
 |---|---|
 | `scenes/` | The game's building blocks (`main.tscn` is the world, `player.tscn` the player) |
 | `scripts/` | The code. `player.gd` = movement and dash, `world.gd` = builds the map and places objects, `camera_rig.gd` = camera, `touch_controls.gd` = phone controls, `game_input.gd` = keyboard/gamepad keys |
-| `scripts/base/` | The base and the trips. `regions.gd` = every place on the map, `buildings.gd` = what can be built and its cost (change numbers here), `progress.gd` = what you have achieved, and saving, `base_builder.gd` = building spots, `interactable.gd` = things you can use, `resource_source.gd` = dead trees, rock faces, clay banks and ore veins, `need_sign.gd` = the element sign over them, `resource_drop.gd` = pieces that fly to you |
+| `scripts/base/` | The base and the trips. `regions.gd` = every place on the map, `placeables.gd` = everything you can place and its cost (change numbers here), `base_land.gd` = the three sizes of the base, the ruins and the forest, `placement.gd` = the rules of what fits where, `base_builder.gd` = puts it all on the ground, `progress.gd` = what you have achieved, and saving, `interactable.gd` = things you can use, `resource_source.gd` = dead trees, rock faces, clay banks and ore veins, `need_sign.gd` = the element sign over them, `resource_drop.gd` = pieces that fly to you |
 | `scripts/world/region_layout.gd` | Turns a place's entry in `regions.gd` into land, trees and what you came for |
 | `scripts/ui/world_map.gd`, `goal_panel.gd` | The map screen; resources, goal, prompts and banners |
 | `scripts/combat/` | Combat. `elements.gd` = the elements, their numbers and the "which source is near" rule; `player_combat.gd` = aiming and attacking; `projectile.gd`, `fx.gd` = what flies and the effects; `training_dummy.gd`, `boulder.gd`, `campfire.gd`, `wind_zone.gd` = things in the test area; `hush_enemy.gd` = the simple Hush enemy |

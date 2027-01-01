@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/world.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2"]
@@ -14,6 +14,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/goal_panel.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/ui/world_map.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/ui/build_mode.gd" id="15"]
 
 [sub_resource type="ShaderMaterial" id="ground_mat"]
 shader = ExtResource("6")
@@ -127,6 +128,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("14")
+
+[node name="BuildMode" type="Control" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("15")
 
 [node name="Curtain" type="ColorRect" parent="UI"]
 anchors_preset = 15
