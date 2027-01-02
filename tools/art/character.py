@@ -115,6 +115,18 @@ STRIDE = {
     "arm": (-7, 22), "elbow": (12, 6),
 }
 
+# Running: the knee folds under him as the leg swings through, and for a
+# moment both feet are off the ground. "hop" = how high he rises then. Upright
+# and loose: leaning far forward with low hips looked sneaky.
+RUN = {
+    "hip": {0: 25, 12: 22, 26: 3, 38: -19, 47: -22, 60: 6, 74: 40, 86: 42},
+    "knee": {0: 10, 13: 36, 26: 30, 38: 12, 50: 52, 63: 96, 76: 86, 89: 34},
+    "foot": {0: 5, 8: 0, 24: 0, 38: -30, 50: -52, 64: -40, 80: -8, 92: 6},
+    "stance": 0.37, "hop": 1.0,
+    "lean": 7, "twist": 10, "hipyaw": 6,
+    "arm": (-16, 32), "elbow": (94, 16),
+}
+
 
 def _curve(points, phase):
     """Reads a joint curve at a phase (0 to 1), smoothly and looping."""
@@ -137,7 +149,13 @@ def _leg(gait, phase):
 
 def _height(gait, p):
     """Hip height: held up by whichever foot is on the ground."""
-    return max(_leg(gait, q)[3] for q in (p % 1.0, (p + 0.5) % 1.0) if q <= gait["stance"])
+    q, stance = p % 0.5, gait["stance"]
+    if stance < q:
+        # Both feet in the air: from where one pushed off to where the other lands.
+        t = (q - stance) / (0.5 - stance)
+        off, land = _leg(gait, stance)[3], _leg(gait, 0.0)[3]
+        return off + (land - off) * t + gait["hop"] * 4 * t * (1 - t)
+    return max(_leg(gait, r)[3] for r in (q, q + 0.5) if r <= stance)
 
 
 def _arm(gait, swing, sign):
@@ -171,8 +189,9 @@ def _ground(gait):
 
 GAIT_FRAMES = 12
 # At full speed the feet may glide this much, which looks calmer than
-# shuffling faster to keep up.
+# shuffling faster to keep up. Running covers ground in the air as well.
 STRIDE_GLIDE = 1.47
+RUN_GLIDE = 1.6
 
 
 def walk(i):
@@ -181,6 +200,10 @@ def walk(i):
 
 def stride(i):
     return _step(STRIDE, i, GAIT_FRAMES)
+
+
+def run(i):
+    return _step(RUN, i, GAIT_FRAMES)
 
 
 def idle(i, n=6):
@@ -275,20 +298,21 @@ ANIMS = {
     "blink": ([pose(idle(i), eyes=0) for i in range(6)], [0.45] * 6, True),
     "walk": ([walk(i) for i in range(GAIT_FRAMES)], [0.05] * GAIT_FRAMES, True),
     "stride": ([stride(i) for i in range(GAIT_FRAMES)], [0.04] * GAIT_FRAMES, True),
+    "run": ([run(i) for i in range(GAIT_FRAMES)], [0.035] * GAIT_FRAMES, True),
     "dash": ([DASH_IN, DASH, _push(DASH, 0.8)], [0.03, 0.06, 0.06], False),
     "skid": ([SKID, mix(SKID, STOP, 0.6), mix(STOP, REST, 0.5)], [0.08, 0.06, 0.06], False),
     "guard": ([guard(i) for i in range(4)], [0.18] * 4, True),
     "strike_a": ([PALM_WIND, PALM_HIT, _push(PALM_HIT, 0.7), _settle(PALM_HIT, 0.45), _settle(PALM_HIT, 0.85)],
-                 [0.03, 0.08, 0.08, 0.06, 0.06], False),
+                 [0.03, 0.07, 0.06, 0.05, 0.05], False),
     "strike_b": ([BACK_WIND, BACK_HIT, _push(BACK_HIT, 0.7), _settle(BACK_HIT, 0.45), _settle(BACK_HIT, 0.85)],
-                 [0.03, 0.08, 0.08, 0.06, 0.06], False),
+                 [0.03, 0.07, 0.06, 0.05, 0.05], False),
     "burst": ([BURST_WIND, BURST_HIT, _push(BURST_HIT, 0.9), _push(BURST_HIT, 0.4), _settle(BURST_HIT, 0.45),
-               _settle(BURST_HIT, 0.85)], [0.04, 0.09, 0.1, 0.09, 0.07, 0.07], False),
+               _settle(BURST_HIT, 0.85)], [0.03, 0.07, 0.08, 0.07, 0.06, 0.06], False),
     "slam": ([SLAM_WIND, SLAM_HIT, _push(SLAM_HIT, 0.6), SLAM_HIT, _settle(SLAM_HIT, 0.4),
-              _settle(SLAM_HIT, 0.8)], [0.04, 0.09, 0.12, 0.1, 0.08, 0.08], False),
+              _settle(SLAM_HIT, 0.8)], [0.03, 0.07, 0.1, 0.08, 0.06, 0.06], False),
     "raise": ([LIFT_WIND, LIFT_UP, _push(LIFT_UP, -0.4), LIFT_THROW, _push(LIFT_THROW, 0.7),
                _settle(LIFT_THROW, 0.5), _settle(LIFT_THROW, 0.85)],
-              [0.04, 0.07, 0.07, 0.08, 0.08, 0.06, 0.06], False),
+              [0.03, 0.06, 0.05, 0.07, 0.06, 0.05, 0.05], False),
 }
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "player_frames.gd")
@@ -309,6 +333,7 @@ def _write_table(cols, hands):
         "## Pixels travelled in one full cycle (two steps).",
         f"const WALK_CYCLE := {_ground(WALK):.1f}",
         f"const STRIDE_CYCLE := {_ground(STRIDE) * STRIDE_GLIDE:.1f}",
+        f"const RUN_CYCLE := {_ground(RUN) * RUN_GLIDE:.1f}",
         "",
         "## first = first column, times = seconds each frame lasts.",
         "const ANIMS := {",

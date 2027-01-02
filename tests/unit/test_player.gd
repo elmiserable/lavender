@@ -13,20 +13,21 @@ func test_stands_still_without_input():
 	assert_eq(player.compute_velocity(Vector2.ZERO), Vector2.ZERO)
 
 
-func test_walks_at_walk_speed():
+func test_runs_by_default():
 	var v = player.compute_velocity(Vector2.RIGHT)
-	assert_almost_eq(v.length(), player.walk_speed, 0.01)
+	assert_almost_eq(v.length(), player.run_speed, 0.01)
+	assert_gt(player.run_speed, 100.0, "clearly quicker than the old walk of 70")
 
 
 func test_diagonal_is_not_faster():
 	var v = player.compute_velocity(Vector2(1, 1))
-	assert_almost_eq(v.length(), player.walk_speed, 0.01)
+	assert_almost_eq(v.length(), player.run_speed, 0.01)
 
 
-func test_dash_is_faster_than_walking():
+func test_dash_is_faster_than_running():
 	player.try_dash(Vector2.LEFT)
 	var v = player.compute_velocity(Vector2.LEFT)
-	assert_gt(v.length(), player.walk_speed * 2)
+	assert_gt(v.length(), player.run_speed * 2)
 	assert_lt(v.x, 0.0, "dashes the way you were pushing")
 
 
@@ -59,7 +60,7 @@ func test_direction_does_not_flicker_on_the_edge():
 
 func test_gets_up_to_speed_and_stops_quickly():
 	var frames := 0
-	while player.velocity.length() < player.walk_speed and frames < 60:
+	while player.velocity.length() < player.run_speed and frames < 60:
 		player.velocity = player.next_velocity(Vector2.RIGHT, 1.0 / 60.0)
 		frames += 1
 	assert_between(frames, 2, 8, "eases in, but fast")
@@ -79,11 +80,11 @@ func test_attack_step_leaves_no_leftover_slide():
 
 
 func test_moves_slowly_mid_strike():
-	player.velocity = Vector2.RIGHT * player.walk_speed
+	player.velocity = Vector2.RIGHT * player.run_speed
 	player.play_pose("strike_a", Vector2.RIGHT, 0.2)
 	for i in 10:
 		player.velocity = player.next_velocity(Vector2.RIGHT, 0.016)
-	assert_lt(player.velocity.length(), player.walk_speed * 0.5)
+	assert_lt(player.velocity.length(), player.run_speed * 0.5)
 
 
 func _animate(speed: float, moving: bool, dashing := false) -> String:
@@ -94,13 +95,25 @@ func _animate(speed: float, moving: bool, dashing := false) -> String:
 func test_picks_the_animation_for_the_speed():
 	assert_eq(_animate(0.0, false), "idle")
 	assert_eq(_animate(30.0, true), "walk", "stick tilted a little")
-	assert_eq(_animate(player.walk_speed, true), "stride")
+	assert_eq(_animate(player.run_speed * Player.WALK_SHARE, true), "stride", "holding walk")
+	assert_eq(_animate(player.run_speed, true), "run")
 	for i in 12:
 		_animate(0.0, false)
 	assert_eq(player.visual.anim, "idle", "legs come together, then he stands")
 	player.try_dash(Vector2.RIGHT)
 	assert_eq(_animate(300.0, true, true), "dash")
 	assert_eq(_animate(100.0, false), "skid")
+
+
+func test_stopping_from_a_run_puts_the_feet_down():
+	for i in 5:
+		_animate(player.run_speed, true)
+	assert_eq(_animate(60.0, false), "stride", "no running on the spot while he slows down")
+
+
+func test_running_steps_are_quick_but_not_a_blur():
+	var steps_per_second: float = 2.0 * player.run_speed / PlayerFrames.RUN_CYCLE
+	assert_between(steps_per_second, 3.5, 5.5)
 
 
 func test_frame_table_matches_the_sheet():

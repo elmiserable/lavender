@@ -694,3 +694,15 @@ func test_aim_mode_follows_last_device():
 	GameInput.update_aim_mode(st)
 	assert_eq(GameInput.aim_mode, GameInput.AimMode.TOUCH)
 	GameInput.aim_mode = old
+
+
+func test_every_strike_pose_ends_before_the_next_attack():
+	for m in Elements.STATS:
+		var pose := PlayerCombat.pose_for(m)
+		assert_lte(PlayerCombat.pose_time(m), Elements.stats(m)["cooldown"], m)
+		assert_gt(PlayerCombat.pose_time(m), PlayerFrames.ANIMS[pose]["times"][0], m + " shows the hit")
+
+
+func test_light_combo_is_quick():
+	var three: float = 3.0 * Elements.stats(Elements.EARTH_DIRT)["cooldown"] + PlayerCombat.FINISHER_RECOVERY
+	assert_lt(three, 1.35, "was 1.6 seconds")

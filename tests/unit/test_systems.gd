@@ -52,14 +52,14 @@ func test_camera_zoom_keeps_pixels_whole():
 		"build mode shows more of the map")
 
 
-func test_camera_leans_ahead_when_walking():
+func test_camera_leans_ahead_when_running():
 	var target: Node2D = autofree(Node2D.new())
 	add_child(target)
 	var cam: CameraRig = autofree(CameraRig.new())
 	cam.target = target
 	add_child(cam)
 	for i in 120:
-		target.position.x += 70.0 / 60.0
+		target.position.x += 120.0 / 60.0
 		cam._physics_process(1.0 / 60.0)
 		cam._process(1.0 / 60.0)
 	assert_gt(cam.global_position.x - target.position.x, 8.0, "shows more of where you're going")

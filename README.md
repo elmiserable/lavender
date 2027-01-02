@@ -38,7 +38,7 @@ and GDScript.
   (`tools/art/title.py`); on the web it has a progress bar
   (`tools/web_shell/loading.js`).
 - A camera that shows about 12 tiles top to bottom (pixel-sharp on any
-  screen), leans ahead where you're walking, leans into attacks, shifts to
+  screen), leans ahead where you're going, leans into attacks, shifts to
   keep nearby enemies in view, shakes and zooms in a touch on big hits, and
   stays inside the map (`scripts/camera_rig.gd`).
 - Depth effects: objects sort by height on screen, and trees turn
@@ -72,7 +72,7 @@ and GDScript.
   a second press draws every pixel, to compare.
 - A player with a real skeleton under the pixels: `tools/art/rig.py` turns
   poses into pixel art from any angle, `tools/art/character.py` holds his
-  face and poses. He turns through 8 directions, walks, strolls, skids to a
+  face and poses. He turns through 8 directions, runs, walks, strolls, skids to a
   stop, breathes, blinks, and keeps his guard up for a moment after a fight.
   Movement (`scripts/player.gd`) eases in and out; `scripts/player_visual.gd`
   picks the animation, with steps matched to the ground covered.
@@ -115,7 +115,7 @@ and GDScript.
   - Keyboard + mouse: WASD / arrows to move, mouse to aim. Light = left click
     or J, heavy = right click or K, AoE = F / L / middle click.
     Stance: 1-4, Q / E or the mouse wheel. Space to dash,
-    hold C to stroll. E (or Enter) uses the thing in front of you while its
+    hold C to walk instead of run. E (or Enter) uses the thing in front of you while its
     prompt shows. On the map: A / D, E to go, Esc to close, or click. F3 shows the speed readout.
     Building: B opens and closes, mouse or WASD to move, wheel or Q / E to
     choose, left click or Enter to place or pick up, right click or Delete to

@@ -2,7 +2,7 @@ extends Node
 ## Sets up the game's controls when the game starts, and keeps track of
 ## which device the player is aiming with.
 ##
-## Keyboard + mouse: WASD or arrow keys to walk (hold C to stroll), Space or
+## Keyboard + mouse: WASD or arrow keys to run (hold C to walk), Space or
 ##   Shift to dash,
 ##   the mouse aims. Attacks: light = left click or J, heavy = right click
 ##   or K, AoE = F or L (or middle click).
@@ -10,7 +10,7 @@ extends Node
 ##   step through them.
 ##   E also uses the thing in front of you (map table, building spot) while
 ##   its prompt shows; Enter always does. B opens building mode in the base.
-## Gamepad: left stick to move (tilt a little to stroll), A / bottom button to dash, right stick aims.
+## Gamepad: left stick to move (tilt a little to walk), A / bottom button to dash, right stick aims.
 ##   Attacks: light = X / left face button (or RT), heavy = Y / top button,
 ##   AoE = B / right face button.
 ##   D-pad picks a stance (down earth, left water, right fire, up air);

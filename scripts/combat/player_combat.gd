@@ -52,7 +52,9 @@ const COMBO_BUFFER := 0.2
 ## The finisher (step 3): multipliers on the light attack's numbers, and
 ## the extra pause after it before you can attack again.
 const FINISHER := {"damage": 2.0, "range": 1.35, "arc": 1.3, "step": 1.6, "radius": 1.5}
-const FINISHER_RECOVERY := 0.25
+const FINISHER_RECOVERY := 0.2
+## Longest he is committed to a strike (slowed down, can't turn).
+const STRIKE_TIME := 0.2
 
 var aim_dir := Vector2.DOWN
 var stance := Elements.EARTH
@@ -296,7 +298,7 @@ func _use(move: String, step := 0) -> bool:
 		fx_turn = 0.25
 	# A martial arts pose and the swish of the move.
 	if get_parent().has_method("play_pose"):
-		get_parent().play_pose(pose_for(move, step), aim_dir, minf(0.26, s["cooldown"]),
+		get_parent().play_pose(pose_for(move, step), aim_dir, pose_time(move),
 			Elements.stats(stance)["color"])
 	_sound("boom" if s["kind"] == "slam" else "whoosh")
 	# Every attack is a small step forward (the slam steps along the aim too).
@@ -377,6 +379,11 @@ static func pose_for(move: String, step := 0) -> String:
 	return "strike_b" if step == 2 else "strike_a"
 
 
+## How long he is committed to the pose of a move.
+static func pose_time(move: String) -> float:
+	return minf(STRIKE_TIME, Elements.stats(move)["cooldown"])
+
+
 func _sound(name: String) -> void:
 	if is_inside_tree() and get_tree().root.has_node("Sound"):
 		get_tree().root.get_node("Sound").play(name)
@@ -424,7 +431,7 @@ func _boulder_projectile(start: Vector2, dir: Vector2, s: Dictionary) -> Project
 	if fly.length() < 4.0:
 		fly = dir
 	var p := Projectile.create(Elements.EARTH, from, fly.normalized())
-	p.lift_time = 0.15
+	p.lift_time = 0.12
 	return p
 
 
@@ -450,7 +457,7 @@ func _ripped_rock(start: Vector2, dir: Vector2, s: Dictionary, step: int) -> Pro
 	p.damage = s["damage"]
 	p.push = s["step"]
 	p.radius = s["radius"]
-	p.lift_time = 0.18
+	p.lift_time = 0.14
 	if step == COMBO_STEPS:
 		p.set_rock_texture(preload("res://art/rock.png"))
 	return p

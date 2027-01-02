@@ -1,6 +1,6 @@
 class_name CameraRig
 extends Camera2D
-## The game camera. Follows a target, leans ahead where you're walking,
+## The game camera. Follows a target, leans ahead where you're going,
 ## leans into attacks, keeps nearby enemies in the picture, shakes on hits
 ## and stays inside the map.
 ##
@@ -23,9 +23,9 @@ const BUILD_TILES := 16.0
 @export var view_tiles := PLAY_TILES
 ## Higher = snappier follow, lower = floatier.
 @export var follow_speed := 6.0
-## How far ahead (world pixels) it leans at full walking speed. Wider than
+## How far ahead (world pixels) it leans at full running speed. Wider than
 ## tall, because the screen is.
-@export var lead_distance := Vector2(32, 18)
+@export var lead_distance := Vector2(44, 28)
 @export var lead_speed := 2.2
 ## How long (seconds) to ease to a new zoom.
 @export var zoom_time := 0.25
@@ -138,7 +138,7 @@ func _process(delta: float) -> void:
 	# Speed comes from the physics ticks, which is steadier than frames.
 	var moved := (_tick_now - _tick_prev) * float(Engine.physics_ticks_per_second)
 	_last_target_pos = tp
-	var speed_frac := clampf(moved.length() / 70.0, 0.0, 1.0)
+	var speed_frac := clampf(moved.length() / 120.0, 0.0, 1.0)
 	var want_lead := Vector2.ZERO
 	if moved.length() > 4.0 and moved.length() < 900.0:  # ignore teleports
 		var d := moved.normalized()

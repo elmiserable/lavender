@@ -5,7 +5,7 @@ extends Sprite2D
 ## streaks behind his hands.
 ##
 ## The sheet and its frame table (PlayerFrames) are made by
-## tools/art/character.py. Walking advances by distance covered, not by
+## tools/art/character.py. Walking and running advance by distance covered, not by
 ## time, so the steps fit the ground at any speed.
 
 ## A foot touches the ground.
@@ -13,9 +13,13 @@ signal stepped
 
 ## The martial arts poses attacks can use.
 const POSES := ["strike_a", "strike_b", "burst", "slam", "raise"]
-## Slower than this he strolls, faster he takes long steps. Slower than
-## MOVING he stands.
+## The three ways he moves, slow to fast, and how long a full cycle (two
+## steps) of each is on the ground.
+const GAITS := {"walk": PlayerFrames.WALK_CYCLE, "stride": PlayerFrames.STRIDE_CYCLE, "run": PlayerFrames.RUN_CYCLE}
+## From these speeds on he walks normally instead of strolling, and runs.
+## Slower than MOVING he stands.
 const STRIDE_FROM := 46.0
+const RUN_FROM := 85.0
 const MOVING := 8.0
 ## How fast he turns (degrees per second): quick, but passes through the
 ## directions in between.
@@ -70,9 +74,9 @@ func animate(delta: float, velocity: Vector2, moving: bool, facing: Vector2, das
 	var speed := velocity.length()
 	_choose(speed, moving, dashing)
 	_turn(delta, facing)
-	if _settling and anim in ["walk", "stride"]:
+	if _settling and anim in GAITS:
 		_settle(delta)
-	elif anim == "walk" or anim == "stride":
+	elif anim in GAITS:
 		_step(speed * delta)
 	else:
 		_advance(delta)
@@ -137,8 +141,8 @@ func _choose(speed: float, moving: bool, dashing: bool) -> void:
 		return
 	if speed > MOVING and moving:
 		_settling = false
-		var gait := "stride" if speed >= STRIDE_FROM else "walk"
-		if anim != "walk" and anim != "stride":
+		var gait := "run" if speed >= RUN_FROM else "stride" if speed >= STRIDE_FROM else "walk"
+		if anim not in GAITS:
 			# Set off from standing: legs together, one about to swing.
 			_stride = LEGS_TOGETHER
 		if anim != gait:
@@ -148,6 +152,10 @@ func _choose(speed: float, moving: bool, dashing: bool) -> void:
 		"dash":
 			_start("skid")
 			_puff(4)
+		"run":
+			# Feet down first: he walks out of a run.
+			_start("stride")
+			_settling = true
 		"stride", "walk":
 			_settling = true
 		"idle", "guard":
@@ -164,7 +172,7 @@ func _rest() -> void:
 
 func _start(which: String) -> void:
 	anim = which
-	if which not in ["walk", "stride"]:
+	if which not in GAITS:
 		_settling = false
 	_index = 0
 	_frame_time = 0.0
@@ -200,7 +208,7 @@ func _turn(delta: float, facing: Vector2) -> void:
 
 ## Moves along the walk cycle by the distance covered.
 func _step(distance: float) -> void:
-	var cycle := PlayerFrames.STRIDE_CYCLE if anim == "stride" else PlayerFrames.WALK_CYCLE
+	var cycle: float = GAITS[anim]
 	var before := _stride
 	_stride = fmod(_stride + distance / cycle, 1.0)
 	if _stride < before or (before < 0.5 and _stride >= 0.5):

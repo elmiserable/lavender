@@ -1,30 +1,30 @@
 class_name Player
 extends CharacterBody2D
-## The player's movement: walks in any direction, picks up and loses speed
+## The player's movement: runs in any direction, picks up and loses speed
 ## quickly but not instantly, steps into attacks, and can do a quick dash
 ## (the roguelite "blink" move). How he looks is up to PlayerVisual.
 ##
-## Keys move at full speed (hold "walk" to go slowly). A stick, on a gamepad
-## or the touch overlay, sets the speed by how far it is tilted.
+## He runs by default; holding "walk" slows him to a walk. A stick, on a
+## gamepad or the touch overlay, sets the speed by how far it is tilted.
 
 signal dashed
 
 ## How hard he leans into things he walks against. Heavier ones move slower.
 const PUSH := 620.0
 
-@export var walk_speed := 70.0
+@export var run_speed := 120.0
 @export var dash_speed := 300.0
 @export var dash_time := 0.15
 @export var dash_cooldown := 0.5
 
 ## How fast he gets up to speed and comes to rest (pixels per second, per
 ## second): about a tenth of a second each way.
-const ACCEL := 1000.0
-const FRICTION := 900.0
+const ACCEL := 1300.0
+const FRICTION := 1200.0
 ## Speed left over when a dash ends, which he then skids out of.
 const DASH_EXIT_SPEED := 130.0
-## Share of the normal speed while holding "walk", and in the middle of a strike.
-const WALK_SHARE := 0.5
+## Share of the running speed while holding "walk", and in the middle of a strike.
+const WALK_SHARE := 0.55
 const STRIKE_SHARE := 0.35
 
 var facing := Vector2.DOWN
@@ -134,7 +134,7 @@ func compute_velocity(input: Vector2) -> Vector2:
 		input = input.normalized()
 	if input != Vector2.ZERO:
 		facing = input.normalized()
-	return input * walk_speed
+	return input * run_speed
 
 
 ## The speed for this frame: dashes and attack steps are exact, everything
